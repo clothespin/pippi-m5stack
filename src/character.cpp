@@ -49,6 +49,7 @@ static bool        peekMode = false;
 // The ink box declared by the pack's manifest, in canvas pixels: -1/0 when it says
 // nothing, which characterBox() reads as "the whole canvas".
 static int         gAlignX = -1, gAlignW = 0;
+static int         gAlignY = -1, gAlignH = 0;
 // Draw target — defaults to the sprite; characterRenderTo() retargets to
 // M5.Lcd for the landscape clock (both inherit LovyanGFX).
 static LovyanGFX*   _tgt = &spr;
@@ -222,10 +223,14 @@ bool characterInit(const char* name) {
   // the way in because the placement line under it is only as honest as this one.
   gAlignX = -1;
   gAlignW = 0;
+  gAlignY = -1;
+  gAlignH = 0;
   if (JsonObject align = doc["align"]) {
     gAlignX = align["x"] | -1;
     gAlignW = align["w"] | 0;
-    Serial.printf("[char] align x %d w %d\n", gAlignX, gAlignW);
+    gAlignY = align["y"] | -1;
+    gAlignH = align["h"] | 0;
+    Serial.printf("[char] align x %d w %d y %d h %d\n", gAlignX, gAlignW, gAlignY, gAlignH);
   }
 
   JsonObject states = doc["states"];
@@ -288,7 +293,12 @@ ArtBox characterBox() {
   if (x < 0 || x >= w) x = 0;
   if (n <= 0) n = w;
   if (x + n > w) n = w - x;
-  return { w, x, n };
+  // The height is clamped like the width: a manifest edited by hand cannot
+  // claim an ink taller than the canvas it ships on.
+  int h = gAlignH;
+  if (h <= 0) h = gifH > 0 ? gifH : PET_H;
+  if (gifH > 0 && h > gifH) h = gifH;
+  return { w, x, n, h };
 }
 
 const char* characterPath() { return loaded ? basePath : ""; }

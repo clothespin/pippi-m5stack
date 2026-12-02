@@ -59,6 +59,10 @@ INK_FLOOR = 16   # 6% of full scale: see the plateau note in measure_align
 def measure_align(pack: Path, bg_rgb=(0, 0, 0)) -> dict | None:
     """The box the art actually occupies inside a frame, across the whole pack.
 
+    Median per edge on both axes: `x`/`w` centre the pair horizontally, and `y`/`h`
+    give the home screen the pet's real height, which is what the provider's mark
+    now scales to (see homeBadgeH in board.h).
+
     The firmware blits these GIFs with no transparency -- the pack is flattened
     onto its background -- so a frame's ink is every pixel that is not the
     background, which is exactly what the panel ends up showing. The home screen
@@ -80,7 +84,7 @@ def measure_align(pack: Path, bg_rgb=(0, 0, 0)) -> dict | None:
     faint pixel as an edge. Asking "is there a picture here" rather than "is there a
     pixel here" is the whole measurement.
     """
-    lefts, rights = [], []
+    lefts, rights, tops, bottoms = [], [], [], []
     for gif in sorted(pack.glob("*.gif")):
         im = Image.open(gif)
         for f in ImageSequence.Iterator(im):
@@ -90,12 +94,16 @@ def measure_align(pack: Path, bg_rgb=(0, 0, 0)) -> dict | None:
             if box:
                 lefts.append(box[0])
                 rights.append(box[2] - 1)
+                tops.append(box[1])
+                bottoms.append(box[3] - 1)
     if not lefts:
         return None
     x, right = int(statistics.median(lefts)), int(statistics.median(rights))
-    print(f"  align: ink x {x}..{right} of {Image.open(gif).size[0]}px canvas "
+    top, bottom = int(statistics.median(tops)), int(statistics.median(bottoms))
+    canvas = Image.open(gif).size
+    print(f"  align: ink x {x}..{right} y {top}..{bottom} of {canvas[0]}x{canvas[1]}px canvas "
           f"(median of {len(lefts)} frames)")
-    return {"x": x, "w": right - x + 1}
+    return {"x": x, "w": right - x + 1, "y": top, "h": bottom - top + 1}
 
 
 def install(src: Path) -> None:

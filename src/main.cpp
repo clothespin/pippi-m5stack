@@ -1300,8 +1300,13 @@ void drawPet() {
 static void drawProviderBadge() {
   const Palette& p = characterPalette();
   const bool big = BOARD_HAS_TOUCH;
-  const int size = big ? PROVIDER_BADGE_BIG : PROVIDER_BADGE_SMALL;
-  const int badgeX = homeBadgeX(characterBox());
+  const ArtBox art = characterBox();
+  // The baked art's own edge (80 on the wide panel, 24 on the narrow one) and
+  // the edge it is drawn at: the mark scales to the pet's ink height, so a
+  // pack re-cut taller than the constant it shipped with does not dwarf it.
+  const int baked = big ? PROVIDER_BADGE_BIG : PROVIDER_BADGE_SMALL;
+  const int size = homeBadgeH(art);
+  const int badgeX = homeBadgeX(art);
 
   if (!tama.provider[0]) {
     spr.fillRect(badgeX, BADGE_Y, size, size, p.bg);
@@ -1329,14 +1334,23 @@ static void drawProviderBadge() {
   // 4-bit indexes, even column in the high nibble, against a palette per badge.
   // Drawn pixel by pixel rather than through a line buffer: 3,136 of them on a panel
   // already animating a pet, and the cost showed up nowhere next to the transcript
-  // wrapping that runs beside it.
+  // wrapping that runs beside it. The source coordinate is the target one times
+  // baked/size, which is the same nearest-neighbour resample drawBitmap does -- at
+  // the baked size the division is the identity and the loop is unchanged.
   const uint16_t* pal = big ? PROVIDER_BADGE_PAL_BIG[idx] : PROVIDER_BADGE_PAL_SMALL[idx];
   const uint8_t*  bits = big ? PROVIDER_BADGE_BITS_BIG[idx] : PROVIDER_BADGE_BITS_SMALL[idx];
   for (int y = 0; y < size; y++) {
+    const int sy = (y * baked) / size;
     for (int x = 0; x < size; x += 2) {
-      const uint8_t byte = bits[(y * size + x) >> 1];
+      const int sx = (x * baked) / size;
+      const uint8_t byte = bits[(sy * baked + sx) >> 1];
       spr.drawPixel(badgeX + x, BADGE_Y + y, pal[(byte >> 4) & 0x0F]);
-      if (x + 1 < size) spr.drawPixel(badgeX + x + 1, BADGE_Y + y, pal[byte & 0x0F]);
+      if (x + 1 < size) {
+        const int sx1 = ((x + 1) * baked) / size;
+        if (sx1 == sx) spr.drawPixel(badgeX + x + 1, BADGE_Y + y, pal[byte & 0x0F]);
+        else spr.drawPixel(badgeX + x + 1, BADGE_Y + y,
+                           pal[(bits[(sy * baked + sx1) >> 1] >> ((sx1 & 1) ? 0 : 4)) & 0x0F]);
+      }
     }
   }
 }

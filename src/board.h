@@ -143,6 +143,7 @@ static const int HUD_ROWS = 32;
 // puts every second row half a byte out of step with the stream.
 static const int PET_TOP = 10;      // both marks start here on the wide panel
 static const int PET_W = 96;        // the shipped pack's canvas, for a frame not loaded yet
+static const int PET_H = 240;       // both supported panels are 240 tall; the pack's canvas height
 static const int BADGE_GUTTER = 80;
 
 static const int BADGE_SIZE = BOARD_HAS_TOUCH ? PROVIDER_BADGE_BIG : PROVIDER_BADGE_SMALL;
@@ -157,6 +158,7 @@ struct ArtBox {
   int canvasW;   // the GIF's own width in panel pixels
   int inkX;      // leftmost non-background column
   int inkW;      // ... through rightmost, inclusive of both edges
+  int inkH;      // median non-background row span; the canvas height if unreported
 };
 
 // Where to blit the pet, and where to draw the mark, so that the ink of the pair is
@@ -168,6 +170,18 @@ int homePetX(const ArtBox& art);
 int homeBadgeX(const ArtBox& art);
 
 static const int BADGE_Y = BOARD_HAS_TOUCH ? PET_TOP : BADGE_PAD;
+
+// How large to draw the mark: the pet's own ink height, so the pair scale
+// together. 80 was the shipped pack's height frozen into a constant, and a
+// pack re-cut taller than that left the badge a shrunken stamp beside a pet
+// that had outgrown it -- the eye compares the two neighbours, not each
+// against the datasheet. The baked art is 80 and 24; drawing it at another
+// size is one integer nearest-neighbour resample inside drawBitmap, which is
+// what "the mark matches whatever is on the left hand side" costs. The wide
+// panel only: the 135px band pins the mark to a corner at its baked size.
+static inline int homeBadgeH(const ArtBox& art) {
+  return BOARD_HAS_TOUCH ? art.inkH : PROVIDER_BADGE_SMALL;
+}
 
 // The activity lamps, in the gutter between the two marks: two blocks stacked the way
 // a NIC's port lights sit, decode above prefill. Twenty pixels is a third of the
