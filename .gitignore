@@ -1,0 +1,7 @@
+.pio/
+.vscode/
+.DS_Store
+data/
+node_modules/
+__pycache__/
+*.pyc
