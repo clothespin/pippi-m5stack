@@ -135,10 +135,18 @@ check() {
       # The stamp the panel reports as status `build` has to be the real one:
       # an ini `!cmd` never substituted (it compiled the literal '!git describe'
       # into the binary), and a hook that silently failed would ship 'unknown'.
-      if strings ".pio/build/$env/firmware.bin" | grep -qE "\("$fv"|unknown\)"; then
-        :
-      else
-        bad "$env carries no build stamp matching version $fv — tools/git_version.py did not run"
+      # The combined string is '0.1.0 (<describe>)' -- the parens hold the
+      # commit, not the version, so match the version's opening paren and
+      # reject the two known failure shapes: 'unknown' from a failed hook and
+      # the literal '!git describe' an ini substitution never performed.
+      # grep -q on a pipe is the trap: it exits at the first match, `strings`
+      # dies of SIGPIPE, and `set -o pipefail` makes the whole pipeline fail
+      # even though the string is right there (measured: 'carries no build
+      # stamp' while grep -q found it by hand). grep -c reads to the end.
+      stamps=$(strings ".pio/build/$env/firmware.bin" | grep -c "^$fv (" || true)
+      badstamps=$(strings ".pio/build/$env/firmware.bin" | grep -cE "^$fv \((unknown|!git)" || true)
+      if [[ $stamps == 0 || $badstamps != 0 ]]; then
+        bad "$env carries no build stamp for version $fv — tools/git_version.py did not run"
       fi
     done
     # An `&&` here would be a landmine: under `set -e` a failing test at the end of a
