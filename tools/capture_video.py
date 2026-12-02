@@ -75,53 +75,90 @@ class CaptureError(RuntimeError):
 
 # ---------------------------------------------------------------- frames + events
 
-def read_frame(log, timeout: float):
-    """One `{"cmd":"shot"}` round trip on an already-open port, retuning the frame's own
-    budget so a slow read cannot outlive the capture window. Mirrors shot.py's loop; a
-    line lost mid-payload fails the sum and raises, and the caller drops the frame."""
-    payload: list[str] = []
-    meta: dict = {}
-    begin = end = False
-    limit = time.time() + timeout
-    buf = b""
-    log.write((json.dumps({"cmd": "shot"}) + "\n").encode())
-    log.flush()
-    while time.time() < limit and not (begin and end):
-        chunk = log.read(4096)
-        if not chunk:
-            continue
-        buf += chunk
-        while b"\n" in buf:
-            raw, buf = buf.split(b"\n", 1)
-            line = raw.decode("ascii", "replace").strip()
-            if not line.startswith(PREFIX):
-                continue
+class Pump:
+    """One reader for one serial line. The `[shot]` payload and the `[snd]` events share
+    the console -- shot.py's own comment says a `[char]` line lands in the middle of a
+    `[shot] d` -- so a second reader with its own partial-line buffer shreds whatever
+    the first one left mid-line, and the event vanishes (measured: a raw listen caught
+    `[snd] play prompt.wav` at 40.2s while the two-reader tool reported 0 events over
+    the same window). Every byte passes through this buffer once, and each complete
+    line is dispatched to exactly one collector.
+    """
+
+    def __init__(self, log, t0: float, events: list):
+        self.log, self.t0, self.events = log, t0, events
+        self.buf = b""
+        self.frame: dict | None = None
+
+    def feed(self, line: str) -> None:
+        if line.startswith(PREFIX):
             body = line[len(PREFIX):]
             kind = body.split(" ", 1)[0]
+            f = self.frame
             if kind == "begin":
+                f = {"meta": {}, "payload": [], "begin": True, "end": False}
+            elif f is None:
+                return                      # a stray d/end from a finished frame
+            if kind in ("begin", "end"):
                 for part in body.split()[1:]:
                     k, _, v = part.partition("=")
-                    meta[k] = int(v) if k != "sum" else v
-                begin = True
+                    f["meta"][k] = v
             elif kind == "d":
                 parts = body.split(" ", 1)
-                payload.append(parts[1] if len(parts) > 1 else "")
-            elif kind == "end":
-                for part in body.split()[1:]:
-                    k, _, v = part.partition("=")
-                    meta[k] = v
-                end = True
+                f["payload"].append(parts[1] if len(parts) > 1 else "")
             elif kind == "fail":
+                self.frame = None
                 raise CaptureError(body)
-    if not begin or not end:
-        raise CaptureError(f"frame incomplete (begin={begin} end={end})")
-    tokens = "".join(payload)
-    total = 0
-    for ch in tokens:
-        total = (total + ord(ch)) & 0xFFFFFFFF
-    if total != int(meta["sum"], 16):
-        raise CaptureError(f"payload sum {total:08X} != {meta['sum']}")
-    return int(meta["w"]), int(meta["h"]), tokens
+            if kind == "end":
+                f["end"] = True
+            self.frame = f
+            return
+        ev = event_of(line)
+        if ev:
+            self.events.append((ev[0], time.time() - self.t0, ev[1]))
+
+    def pump(self, limit: float) -> None:
+        """Read whatever the port already has (O_NONBLOCK) and dispatch it."""
+        import fcntl
+        flags = fcntl.fcntl(self.log, fcntl.F_GETFL)
+        fcntl.fcntl(self.log, fcntl.F_SETFL, flags | os.O_NONBLOCK)
+        try:
+            while True:
+                try:
+                    chunk = self.log.read(65536)
+                except (BlockingIOError, TypeError):
+                    break
+                if not chunk:
+                    break
+                self.buf += chunk
+                while b"\n" in self.buf:
+                    raw, self.buf = self.buf.split(b"\n", 1)
+                    line = raw.decode("ascii", "replace").strip()
+                    if line:
+                        self.feed(line)
+        finally:
+            fcntl.fcntl(self.log, fcntl.F_SETFL, flags)
+
+    def read_frame(self, timeout: float):
+        """Ask for one frame and pump until begin+end, dispatching interleaved events on
+        the way. A line lost mid-payload fails the sum and raises; the caller drops it."""
+        self.frame = {"meta": {}, "payload": [], "begin": False, "end": False}
+        self.log.write((json.dumps({"cmd": "shot"}) + "\n").encode())
+        self.log.flush()
+        limit = time.time() + timeout
+        while time.time() < limit and not (self.frame and self.frame["begin"] and self.frame["end"]):
+            self.pump(limit)
+        f = self.frame
+        if not f or not f["begin"] or not f["end"]:
+            raise CaptureError(f"frame incomplete (begin={bool(f and f['begin'])} "
+                               f"end={bool(f and f['end'])})")
+        tokens = "".join(f["payload"])
+        total = 0
+        for ch in tokens:
+            total = (total + ord(ch)) & 0xFFFFFFFF
+        if total != int(f["meta"]["sum"], 16):
+            raise CaptureError(f"payload sum {total:08X} != {f['meta']['sum']}")
+        return int(f["meta"]["w"]), int(f["meta"]["h"]), tokens
 
 
 def event_of(line: str) -> tuple[str, str] | None:
@@ -139,12 +176,13 @@ def capture(port: str, frames_dir: Path, seconds: float, fps: float, demo: bool,
     """Photograph until the clock says stop. Returns the frame count; `events` fills in
     place so an early Ctrl+C still leaves a partial timeline to mux."""
     log = open_port(port)          # may reset the board; shot.py documents the ~1s settle
+    t0 = time.time()
+    pump = Pump(log, t0, events)
     period = 1.0 / fps
     tries = 0
     if demo:
         log.write((json.dumps({"cmd": "demo", "on": True}) + "\n").encode())
         log.flush()
-    t0 = time.time()
     n = 0
     try:
         while True:
@@ -152,7 +190,7 @@ def capture(port: str, frames_dir: Path, seconds: float, fps: float, demo: bool,
             if seconds and now >= seconds:
                 break
             try:
-                w, h, tokens = read_frame(log, frame_timeout)
+                w, h, tokens = pump.read_frame(frame_timeout)
             except CaptureError as e:
                 # A frame whose sum is wrong is a frame known to be corrupt: drop it and
                 # keep the timeline, rather than shipping a torn picture at 1/5th of a
@@ -171,46 +209,22 @@ def capture(port: str, frames_dir: Path, seconds: float, fps: float, demo: bool,
             stamps = [rgb565(v) for v in px]
             _png(stamps, w, h, frames_dir / f"{n:05d}.png")
             n += 1
-            # Read the console between frames so an event's timestamp is bounded by the
-            # frame it follows; the midpoint is where we place its tone.
-            _drain(log, events, t0)
-            nap = period - (time.time() - t0 - now)
-            if nap > 0:
-                time.sleep(nap)
+            # Sleep in slices, pumping between them: the event's timestamp is then within
+            # a slice of when the line arrived rather than within a whole frame, and the
+            # single line buffer still owns every byte.
+            nap_end = t0 + period * n
+            while time.time() < nap_end:
+                pump.pump(0)
+                time.sleep(0.02)
     except KeyboardInterrupt:
         print("  (stopped by hand; muxing what was captured)", file=sys.stderr, flush=True)
     finally:
         try:
-            _drain(log, events, t0, flush=True)
+            pump.pump(0)            # whatever arrived during the last frame
             log.close()
         except Exception:
             pass
     return n, time.time() - t0
-
-
-def _drain(log, events: list, t0: float, flush: bool = False) -> None:
-    """Non-blocking read of everything the console has already produced, timestamping
-    each event line. Never waits: a quiet pet must not stall the frame loop."""
-    import fcntl
-    flags = fcntl.fcntl(log, fcntl.F_GETFL)
-    fcntl.fcntl(log, fcntl.F_SETFL, flags | os.O_NONBLOCK)
-    try:
-        buf = b""
-        while True:
-            try:
-                chunk = log.read(65536)
-            except (BlockingIOError, TypeError):
-                break
-            if not chunk:
-                break
-            buf += chunk
-            while b"\n" in buf:
-                raw, buf = buf.split(b"\n", 1)
-                ev = event_of(raw.decode("ascii", "replace").strip())
-                if ev:
-                    events.append((ev[0], time.time() - t0, ev[1]))
-    finally:
-        fcntl.fcntl(log, fcntl.F_SETFL, flags)
 
 
 def _png(rgb_rows: list[tuple[int, int, int]], w: int, h: int, path: Path) -> None:
@@ -262,6 +276,7 @@ def build_audio(events: list[tuple[float, str]], total_s: float, path: Path) -> 
         freq, ms = spec
         smp = tone_samples(freq, ms)
         start = int(t * RATE)
+        print(f"    {t:6.2f}s  {name}  ({freq}Hz {ms}ms)")
         for i, v in enumerate(smp):
             j = start + i
             if 0 <= j < n:
@@ -403,6 +418,7 @@ def main(argv: list[str]) -> int:
     # to clean; frames the user named are theirs, keep-frames or not.
     owns_dir = not args.frames_dir
     fps = args.fps
+    wall = args.seconds          # a replay has no clock; --seconds *is* its length
     try:
         if args.frames_dir:
             n = len(sorted(frames_dir.glob("*.png")))
@@ -422,7 +438,10 @@ def main(argv: list[str]) -> int:
         if n == 0:
             raise CaptureError("no frames captured: is the device flashed? "
                                "pio run -e m5stack-core2 -t upload")
-        total_s = max(n / fps, args.seconds) if args.seconds else n / fps
+        # The concat spacing must divide the *measured* wall time, not the requested
+        # seconds: asking for 70 and capturing 72.3 compressed the timeline 3.2% and
+        # slid a 56.7s event to 54.9s, drifting further the longer the clip runs.
+        total_s = wall
         audio = None
         if not args.no_audio:
             audio = frames_dir / "audio.wav"
