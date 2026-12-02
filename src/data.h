@@ -136,24 +136,33 @@ struct _Fake {
   const char* ph;          // "prefill" | "decode" | NULL: which half is in flight
   const char* tool;        // asking only: the tool name the dialog shows large
   const char* hint;        // asking only: what it wants to run
+  const char* snd;         // entry cue by name (enum Snd order), NULL for none
   const char* lines[4];    // transcript newest first; NULL ends the list
 };
 static const _Fake _FAKES[] = {
   {"asleep",   0,0,0,false,      0, "",         NULL,       NULL,   NULL,
-               {NULL}},
+               NULL, {NULL}},
   {"one idle", 1,0,0,false,  12000, "anthropic",NULL,       NULL,   NULL,
-               {"09:12 edit src/data.h", NULL}},
+               "move", {"09:12 edit src/data.h", NULL}},
   {"busy",     4,3,0,false,  89000, "sglang",   "decode",   NULL,   NULL,
-               {"09:31 bash cargo build --release --features demo",
+               "apply", {"09:31 bash cargo build --release --features demo",
                 "09:30 read src/main.cpp", "09:29 edit src/data.h", NULL}},
   {"attention",2,1,1,false,  45000, "llamaswap","prefill", NULL,   NULL,
-               {"09:44 waiting on a decision",
+               "timeout", {"09:44 waiting on a decision",
                 "09:43 edit bridges/pi/bridge.ts", NULL}},
   {"completed",1,0,0,true,  142000, "openai",   NULL,       NULL,   NULL,
-               {"09:52 done: tests green", "09:51 bash npm test", NULL}},
+               "approve", {"09:52 done: tests green", "09:51 bash npm test", NULL}},
   {"asking",   1,1,1,false,  23000, "anthropic",NULL,       "bash",
                "git push origin main",
-               {"09:58 needs a decision", NULL}},
+               "prompt", {"09:58 needs a decision", NULL}},
+  // The destructive pair the panel exists for: a request that armed, then a
+  // wipe that executed. Their tones are the two a person must be able to tell
+  // apart with the room quiet, so the tour plays them beside each other.
+  {"armed",    1,1,1,false,  23000, "anthropic",NULL,       "bash",
+               "rm -rf build",
+               "arm", {"09:59 armed: confirm to wipe", NULL}},
+  {"wiped",    1,0,0,false,  23000, "anthropic",NULL,       NULL,   NULL,
+               "wipe", {"09:59 wiped: build/", NULL}},
 };
 static const uint8_t FAKE_N = sizeof(_FAKES) / sizeof(_FAKES[0]);
 
@@ -405,16 +414,30 @@ inline void dataPoll(TamaState* out) {
     // Answered: hold the frozen header for its two seconds, then move on. The
     // modulus is the array, so a scenario added to _FAKES cannot be skipped or
     // read out of bounds -- the old `% 5` silently did both as soon as the
-    // list grew.
+    // list grew. Advancing plays the scene's own entry cue, which is how the
+    // tour voices its events without a hand on the buttons; `asking` keeps its
+    // cue to main.cpp's prompt-arrival detection, which fires the sound a real
+    // bridge would trigger and must not fire twice.
+    bool entered = false;
     if (_demoAnswerAt && now >= _demoAnswerAt) {
       _demoAnswerAt = 0;
       _demoIdx = (_demoIdx + 1) % FAKE_N;
       _demoNext = now + 8000;
+      entered = true;
     } else if (now >= _demoNext) {
       _demoIdx = (_demoIdx + 1) % FAKE_N;
       _demoNext = now + 8000;
+      entered = true;
     }
     const _Fake& s = _FAKES[_demoIdx];
+    if (entered && s.snd && strcmp(s.n, "asking") != 0) {
+      // Same name resolution `cmd:snd` uses, in the enum's order; a typo in
+      // the table must not fall through to whatever id 0 happens to be.
+      static const char* names[] = {"prompt", "timeout", "approve", "deny",
+                                    "move", "apply", "arm", "wipe"};
+      for (int i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
+        if (strcmp(s.snd, names[i]) == 0) { playSound((Snd)i); break; }
+    }
     out->sessionsTotal=s.t; out->sessionsRunning=s.r; out->sessionsWaiting=s.w;
     out->recentlyCompleted=s.c; out->tokensToday=s.tok; out->lastUpdated=now;
     out->ctxKnown = false;   // nothing real to gauge
