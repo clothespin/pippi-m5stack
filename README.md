@@ -61,6 +61,26 @@ under `characters/`; the tooling here prepares and flashes them
 (`tools/prep_character.py`, `tools/flash_character.py`). The 1,800,000-byte cap
 is this device's LittleFS budget.
 
+## Capture
+
+`tools/capture_video.py` stitches a sequence of `shot` readbacks into a `.webm`
+and puts the sound back in post. The readback photographs the panel but cannot
+hear it, so the capture runs beside the console and timestamps every
+`[snd] play <name>` the device prints; the mux synthesizes that event's
+`tone()` (Hz/ms from `src/sounds.cpp`, checked against the C++ by `--selftest`)
+at the recorded moment under the frames. Demo mode is not required --
+`--demo` merely arms `{"cmd":"demo","on":true}` for the scripted tour:
+
+```bash
+tools/capture_video.py --demo --seconds 40 --out /tmp/demo.webm    # the README walkthrough
+tools/capture_video.py --seconds 20 --out /tmp/session.webm        # a live session
+```
+
+A 320x240 read costs ~118ms, so the ceiling is a handful of fps and an event
+lands within half a frame interval of its true moment. Frames keep their
+measured durations, so video and audio stay in step at whatever rate the
+readback achieved.
+
 ## License
 
 See [LICENSE](LICENSE).

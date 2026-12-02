@@ -126,5 +126,10 @@ void playSound(Snd id) {
     Serial.printf("[snd] %s: speaker refused it\n", e.file);
     e.state = 2;
   }
+  // The tone path is silent by default, and an event a person cannot see in the
+  // log cannot be put back on a timeline afterwards: `tools/capture_video.py`
+  // photographs the panel and rebuilds the sound afterwards from these lines.
+  // Same `[snd]` prefix as the load and refusal lines above, name first.
+  Serial.printf("[snd] play %s\n", e.file);
   M5.Speaker.tone(e.toneHz, e.toneMs, TONE_CHANNEL);
 }
