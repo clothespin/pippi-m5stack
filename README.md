@@ -76,10 +76,10 @@ tools/capture_video.py --demo --seconds 40 --out /tmp/demo.webm    # the README 
 tools/capture_video.py --seconds 20 --out /tmp/session.webm        # a live session
 ```
 
-A 320x240 read costs ~118ms, so the ceiling is a handful of fps and an event
-lands within half a frame interval of its true moment. Frames keep their
-measured durations, so video and audio stay in step at whatever rate the
-readback achieved.
+A 320x240 readback yields 0.62fps measured (0.64 on a second run), so an event
+lands within ~1.6s of its true moment -- the readback, not this script, sets
+that floor. Frames keep their measured durations, so video and audio stay in
+step at whatever rate the device achieved.
 
 ## License
 

@@ -16,11 +16,11 @@ just demo mode; `--demo` is a convenience for the README walkthrough:
     tools/capture_video.py --demo --seconds 40 --out /tmp/demo.webm     # the scripted tour
     tools/capture_video.py --seconds 20 --out /tmp/session.webm         # whatever happened
 
-Frames arrive as fast as the readback allows -- a 320x240 panel costs ~118ms to read, so
-the ceiling is a handful of fps and the timeline is therefore quantized to them. Events
-are placed at the midpoint of the frame they follow, which is the best estimate the
-serial line supports; a capture at 5fps can put a chirp up to 100ms late. That is the
-trade the readback forces, and the frames carry the visual truth regardless.
+Frames arrive as slow as the readback allows -- 0.62/0.64fps measured against an attached
+Core2, ~1.6s a frame -- so the ceiling is under 1fps and the audio timeline is quantized
+to that. Events are placed at the frame that follows them, which is the best estimate the
+serial line supports; a chirp can land up to ~1.6s late. That is the trade the readback
+forces, and the frames carry the visual truth regardless.
 
 Audio is synthesized, never sampled in: the pack ships no .wav for the public character,
 and the tone() the device falls back to is fully described by (Hz, ms) in src/sounds.cpp.
@@ -75,7 +75,7 @@ class CaptureError(RuntimeError):
 
 # ---------------------------------------------------------------- frames + events
 
-def read_frame(log, deadline: float, timeout: float):
+def read_frame(log, timeout: float):
     """One `{"cmd":"shot"}` round trip on an already-open port, retuning the frame's own
     budget so a slow read cannot outlive the capture window. Mirrors shot.py's loop; a
     line lost mid-payload fails the sum and raises, and the caller drops the frame."""
@@ -140,6 +140,7 @@ def capture(port: str, frames_dir: Path, seconds: float, fps: float, demo: bool,
     place so an early Ctrl+C still leaves a partial timeline to mux."""
     log = open_port(port)          # may reset the board; shot.py documents the ~1s settle
     period = 1.0 / fps
+    tries = 0
     if demo:
         log.write((json.dumps({"cmd": "demo", "on": True}) + "\n").encode())
         log.flush()
@@ -151,12 +152,20 @@ def capture(port: str, frames_dir: Path, seconds: float, fps: float, demo: bool,
             if seconds and now >= seconds:
                 break
             try:
-                w, h, tokens, _ = read_frame(log, 0, frame_timeout)
+                w, h, tokens = read_frame(log, frame_timeout)
             except CaptureError as e:
                 # A frame whose sum is wrong is a frame known to be corrupt: drop it and
                 # keep the timeline, rather than shipping a torn picture at 1/5th of a
-                # second's notice. shot.py retries twice for the same reason.
-                print(f"  frame {n} dropped: {e}", file=sys.stderr)
+                # second's notice. The first frame can also land while the board is
+                # still answering its own boot (open_port's settle is a guess), which
+                # is what shot.py's CAPTURE_TRIES exist for -- so retry frame 0, and
+                # say so, rather than capturing an empty movie.
+                if n == 0 and tries < CAPTURE_TRIES:
+                    tries += 1
+                    print(f"  frame 0 unanswered ({e}); asking again", file=sys.stderr,
+                          flush=True)
+                    continue
+                print(f"  frame {n} dropped: {e}", file=sys.stderr, flush=True)
                 continue
             px = decode(tokens, w * h)
             stamps = [rgb565(v) for v in px]
@@ -169,7 +178,7 @@ def capture(port: str, frames_dir: Path, seconds: float, fps: float, demo: bool,
             if nap > 0:
                 time.sleep(nap)
     except KeyboardInterrupt:
-        print("  (stopped by hand; muxing what was captured)", file=sys.stderr)
+        print("  (stopped by hand; muxing what was captured)", file=sys.stderr, flush=True)
     finally:
         try:
             _drain(log, events, t0, flush=True)
@@ -295,7 +304,7 @@ def mux(frames_dir: Path, out: Path, audio: Path | None,
     # measured timing, which is the point: the readback never hits a steady fps.
     cmd += ["-fps_mode", "vfr",
             "-c:v", codec, "-crf", str(crf), "-b:v", "0", "-pix_fmt", "yuv420p", str(out)]
-    print("  " + " ".join(cmd))
+    print("  " + " ".join(cmd), flush=True)
     subprocess.run(cmd, check=True)
 
 
@@ -361,7 +370,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--seconds", type=float, default=30.0,
                     help="capture length; 0 runs until Ctrl+C")
     ap.add_argument("--fps", type=float, default=5.0,
-                    help="target frame rate; the readback caps it near 6-8")
+                    help="nominal rate for a --frames-dir replay; a live capture uses the "
+                         "rate actually achieved (0.6fps measured on a Core2)")
     ap.add_argument("--frame-timeout", type=float, default=15.0,
                     help="per-frame readback budget")
     ap.add_argument("--demo", action="store_true",
@@ -398,24 +408,27 @@ def main(argv: list[str]) -> int:
             n = len(sorted(frames_dir.glob("*.png")))
             if not n:
                 raise CaptureError(f"--frames-dir {frames_dir} holds no PNGs")
-            print(f"  reusing {n} frames from {frames_dir}")
+            print(f"  reusing {n} frames from {frames_dir}", flush=True)
         else:
             print(f"capturing {args.seconds}s at <= {args.fps}fps from {args.port}"
-                  f"{' (demo mode)' if args.demo else ''}...")
+                  f"{' (demo mode)' if args.demo else ''}...", flush=True)
             n, wall = capture(args.port, frames_dir, args.seconds, args.fps, args.demo,
                               events, args.frame_timeout)
             fps = n / wall if wall else args.fps      # the rate actually achieved
-            print(f"  {n} frames in {wall:.1f}s = {fps:.2f}fps achieved")
+            print(f"  {n} frames in {wall:.1f}s = {fps:.2f}fps achieved", flush=True)
         if args.events_file:
             events = [("snd", t, name) for t, name in parse_events(
                 open(args.events_file).readlines())]
+        if n == 0:
+            raise CaptureError("no frames captured: is the device flashed? "
+                               "pio run -e m5stack-core2 -t upload")
         total_s = max(n / fps, args.seconds) if args.seconds else n / fps
         audio = None
         if not args.no_audio:
             audio = frames_dir / "audio.wav"
             placed = build_audio([(t, name) for _, t, name in events],
                                  total_s, audio)
-            print(f"  {placed}/{len(events)} events -> {audio.name}")
+            print(f"  {placed}/{len(events)} events -> {audio.name}", flush=True)
         mux(frames_dir, out, audio, args.crf, args.codec, total_s)
     finally:
         if owns_dir and not args.keep_frames:
@@ -425,7 +438,8 @@ def main(argv: list[str]) -> int:
                             "format=duration,size:stream=codec_type,codec_name",
                             "-of", "default=noprint_wrappers=1", str(out)],
                            capture_output=True, text=True)
-    print(f"{n} frames, {len([e for e in events if e[0] == 'snd'])} events -> {out}")
+    print(f"{n} frames, {len([e for e in events if e[0] == 'snd'])} events -> {out}",
+          flush=True)
     print("  " + probe.stdout.strip().replace("\n", "  "))
     return 0
 
