@@ -57,10 +57,9 @@ each mark was fetched.
 ## Character packs
 
 Packs are authored in [pi-pippi](https://github.com/kaichen/m5stack-desktop-buddy)
-under `characters/`; the tooling here produces and flashes them
-(`tools/prep_character.py`, `tools/clippy_pack/build_pack.py`,
-`tools/flash_character.py`). The 1,800,000-byte cap is this device's LittleFS
-budget.
+under `characters/`; the tooling here prepares and flashes them
+(`tools/prep_character.py`, `tools/flash_character.py`). The 1,800,000-byte cap
+is this device's LittleFS budget.
 
 ## License
 
