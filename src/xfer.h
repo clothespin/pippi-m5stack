@@ -79,6 +79,7 @@ inline void dataSetDemo(bool on);
 #include "version.h"
 #include <M5Unified.h>
 #include "capture.h"
+#include "sounds.h"   // enum Snd and playSound() for `cmd:snd`
 
 inline bool xferCommand(JsonDocument& doc) {
   const char* cmd = doc["cmd"];
@@ -152,6 +153,27 @@ inline bool xferCommand(JsonDocument& doc) {
     );
     Serial.write(b, len);
     bleWrite((const uint8_t*)b, len);
+    return true;
+  }
+
+  if (strcmp(cmd, "snd") == 0) {
+    // Fire one event sound by name, so "did the speaker actually make a noise?"
+    // is a question a person can answer at the desk and a script can put a
+    // timestamp against -- the `[snd] play` log line proves playSound() was
+    // reached, which is not the same claim. Names are the enum Snd order, the
+    // same list sounds.h and prep_sounds.py must agree on; an unknown name acks
+    // ok:false rather than silently playing nothing.
+    const char* n = doc["name"];
+    int id = -1;
+    if (n) {
+      static const char* names[] = {"prompt", "timeout", "approve", "deny",
+                                    "move", "apply", "arm", "wipe"};
+      for (int i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
+        if (strcmp(n, names[i]) == 0) { id = i; break; }
+    }
+    if (id < 0) { _xAck("snd", false); return true; }
+    playSound((Snd)id);
+    _xAck("snd", true, id);
     return true;
   }
 
