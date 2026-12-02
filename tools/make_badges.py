@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Shrink the marks in assets/logos/ into the provider badges the firmware draws.
 
-    python3 tools/make_badges.py                          # regenerate src/provider_badges.{h,cpp}
+    python3 tools/make_badges.py                          # regenerate src/provider_badges.{h,cpp} + provider_badges.json
     python3 tools/make_badges.py --preview /tmp/sheet.png # what the panel will show, write no source
     python3 tools/make_badges.py --check-hash             # print the fallback colours (see below)
 
@@ -64,6 +64,11 @@ LOGOS = ROOT / "assets" / "logos"
 MANIFEST = LOGOS / "SOURCES.json"
 HEADER = ROOT / "src" / "provider_badges.h"
 SOURCE = ROOT / "src" / "provider_badges.cpp"
+# The roster as data, for consumers outside this repository: the bridge
+# vendors a copy of this file and asserts its own key list against it, in
+# place of reading src/provider_badges.cpp across a repo boundary that no
+# longer exists. One pipeline, one truth, machine-readable.
+ROSTER = ROOT / "provider_badges.json"
 
 BIG = 80      # the 320px panel: the pet's height, so the pair share a top edge
 SMALL = 24    # the 135px StampS3's badge, in the corner of the band
@@ -490,6 +495,11 @@ char providerBadgeInitial(const char* id) {{
 
     HEADER.write_text(header)
     SOURCE.write_text("\n".join(parts))
+    ROSTER.write_text(
+        "{\n  \"ids\": [\n"
+        + ",\n".join(f'    "{k}"' for k in keys)
+        + "\n  ]\n}\n"
+    )
     kb = lambda rows_, size: len(rows_) * bits_per_size(size)
     print(f"wrote {HEADER.name} and {SOURCE.name}: {n} badges "
           f"({kb(rows, BIG)/1024:.1f}K at {BIG}px, {kb(rows, SMALL)/1024:.1f}K at {SMALL}px, "

@@ -17,15 +17,16 @@ of each integration.
 ## Enabling a bridge
 
 Each bridge has its own enable flow. The one that ships with this firmware is
-the [pi](bridges/pi/README.md) extension:
+the [pi](https://github.com/kaichen/m5stack-desktop-buddy/tree/main/bridges/pi) extension:
 
 ```bash
 pi install ./bridges/pi     # then /pippi scan, /pippi connect <address>
 ```
 
 It filters on the NUS service UUID, saves the device, and reconnects on the
-next session. See [bridges/pi/README.md](bridges/pi/README.md) for the radio
-setup (BlueZ over D-Bus, spoken in `bridges/pi/bluez.ts`).
+next session. See
+[bridges/pi/README.md](https://github.com/kaichen/m5stack-desktop-buddy/tree/main/bridges/pi/README.md)
+for the radio setup (BlueZ over D-Bus, spoken in `bluez.ts`).
 
 For the upstream Claude desktop app (macOS and Windows):
 
@@ -246,7 +247,10 @@ populate its stats panel:
   "ok": true,
   "data": {
     "name": "Clawd",
+    "owner": "Felix",
     "sec": true,
+    "version": "1.2.0",
+    "build": "1.2.0 (v1.2.0-5-g2c3f53a)",
     "bat": { "pct": 87, "mV": 4012, "mA": -120, "usb": true },
     "sys": { "up": 8412, "heap": 84200 },
     "stats": { "appr": 42, "deny": 3, "vel": 8, "nap": 12, "lvl": 5 }
@@ -255,6 +259,9 @@ populate its stats panel:
 ```
 
 You can omit fields you don't have. `bat.mA` negative means charging.
+`version` is the release stamp and `build` names the exact commit within it;
+report both — a bridge may refuse a panel older than its
+`min_firmware_version` (see Compatibility).
 
 ## Folder push
 
@@ -328,6 +335,27 @@ If you accept the folder-push protocol, validate `file.path` before
 writing — the bridge sends whatever filenames are in the dropped folder,
 so reject `..` and absolute paths unless your filesystem holds nothing
 you'd mind overwritten.
+
+## Compatibility
+
+The wire contract is versioned by release, not by device: every firmware
+speaking this protocol — this repo's M5Stack build or a port to another
+board — implements the same fields and commands. The handshake is one-way
+and rides the existing `status` poll:
+
+1. The bridge pairs and sends `{"cmd":"status"}` as its first command after
+   connecting (it already polls every couple of seconds; the first ack is the
+   handshake).
+2. The device answers with `data.version` (and `data.build`). A device that
+   predates the field simply omits it — `version` is optional like the rest.
+3. The bridge compares `version` against its own `min_firmware_version`
+   constant and refuses to drive a panel older than it: a clear error naming
+   both versions, instead of a field silently doing nothing.
+
+Bumps follow the rule: patch for fixes, minor for additive fields (old devices
+ignore them), major for anything that changes what an existing field means.
+A bridge declares the minimum it has tested; it does not guess at future
+major versions.
 
 ## Availability
 

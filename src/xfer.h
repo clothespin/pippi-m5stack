@@ -76,6 +76,7 @@ const char* ownerName();
 inline bool dataDemo();
 inline void dataSetDemo(bool on);
 #include "stats.h"
+#include "version.h"
 #include <M5Unified.h>
 #include "capture.h"
 
@@ -132,15 +133,16 @@ inline bool xferCommand(JsonDocument& doc) {
     if (vBus < 0) vBus = 0;
     int pct = (vBat - 3200) / 10;
     if (pct < 0) pct = 0; if (pct > 100) pct = 100;
-    char b[320];
+    char b[384];
     int len = snprintf(b, sizeof(b),
       "{\"ack\":\"status\",\"ok\":true,\"n\":0,\"data\":{"
-      "\"name\":\"%s\",\"owner\":\"%s\",\"sec\":%s,"
+      "\"name\":\"%s\",\"owner\":\"%s\",\"sec\":%s,\"version\":\"%s\",\"build\":\"%s\","
       "\"bat\":{\"pct\":%d,\"mV\":%d,\"mA\":%d,\"usb\":%s},"
       "\"sys\":{\"up\":%lu,\"heap\":%u,\"fsFree\":%lu,\"fsTotal\":%lu},"
       "\"stats\":{\"appr\":%u,\"deny\":%u,\"vel\":%u,\"nap\":%lu,\"lvl\":%u}"
       "}}\n",
       petName(), ownerName(), bleSecure() ? "true" : "false",
+      PIPPI_VERSION, PIPPI_VERSION_BUILD,
       pct, vBat, iBat, (vBus > 4000) ? "true" : "false",
       millis() / 1000, ESP.getFreeHeap(),
       (unsigned long)(LittleFS.totalBytes() - LittleFS.usedBytes()),

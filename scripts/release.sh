@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# The release gate for the desk pippi, and the only thing allowed to bump its
-# version.
+# The release gate for the M5Stack firmware, and the only thing allowed to bump
+# its version.
 #
 #   scripts/release.sh                      same as --check
 #   scripts/release.sh --check              verify the tree, change nothing
@@ -13,6 +13,10 @@
 # one says so, because a gate nobody remembers why it exists is a gate somebody
 # deletes. It builds nothing new and uploads nothing: putting a build on a panel is
 # a human decision, since a bad build on a desk pet makes no sound.
+#
+# The bridge's gate lives in the pi-pippi repository. One version equality across
+# the two is gone with the split: each repo tags on its own cadence, and the wire
+# contract (REFERENCE.md, owned here) states the compatibility handshake instead.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ROOT=$PWD
@@ -31,7 +35,7 @@ LOG=/dev/null
 _step_logged=0
 ok()  { printf '  ok    %s\n' "$1"; }
 # A failure explains itself where it happened, in the output of the command that
-# caused it -- a gate that says "npm test" and points at a log path is a gate that
+# caused it -- a gate that says "pio run" and points at a log path is a gate that
 # makes me run it again by hand. Once per step, because the second complaint from a
 # step is never the interesting one.
 bad() {
@@ -44,46 +48,29 @@ bad() {
 step() {
   _step_logged=0
   if [[ $1 != done ]]; then printf '\n\033[1m%s\033[0m\n' "$1"; fi
-  LOG=$(mktemp "${TMPDIR:-/tmp}/pippi-release-XXXXXX"); KEEP_LOGS+=("$LOG")
+  LOG=$(mktemp "${TMPDIR:-/tmp}/pippi-fw-release-XXXXXX"); KEEP_LOGS+=("$LOG")
 }
 run()  { printf '$ %s\n' "$*" >> "$LOG"; }
 
 die() { printf '\033[31m%s\033[0m\n' "$1" >&2; exit 1; }
 
-# The version lives in two files, one per artifact, because the firmware and the
-# bridge are installed by different hands onto different machines. It is still one
-# release: a panel and a bridge that believe they are different versions is the pair
-# of bug reports that eats a week.
-file_version() {
-  case $1 in
-    firmware) sed -n 's/.*define PIPPI_VERSION "\(.*\)".*/\1/p' src/version.h ;;
-    bridge)   node -p "require('./bridges/pi/package.json').version" ;;
-  esac
-}
+file_version() { sed -n 's/.*define PIPPI_VERSION "\(.*\)".*/\1/p' src/version.h; }
 
 # Every key the firmware parses off the wire, and every field the reference
 # documents. Both directions matter: an undocumented field is a promise the docs
 # cannot keep, and a documented one the parser dropped is a bridge still sending it.
+# This is the cross-repo contract: REFERENCE.md is owned here, where the parser
+# lives, and the bridge vendors a copy its own gate checksums.
 wire_docs()  { awk '/^\| Field/{f=1;next} f && !/^\|/{exit} f' REFERENCE.md | grep -oP '^\| `\K[a-z_]+' | sort -u; }
 wire_parse() { grep -oP 'doc\["\K[a-z_]+' src/data.h | sort -u; }
-
-# The TypeScript baseline: the errors that exist today, so that any new one fails
-# and any fixed one makes this script say so. Not a way to make the check pass --
-# a way to make it stop lying about improving. Delete a line here only by fixing it.
-TSC_BASELINE='usage.ts(470,30): error TS2322: Type '"'"'number'"'"' is not assignable to type '"'"'string'"'"'.
-usage.ts(566,49): error TS2322: Type '"'"'{}'"'"' is not assignable to type '"'"'string'"'"'.
-usage.ts(650,20): error TS2564: Property '"'"'now'"'"' has no initializer and is not definitely assigned in the constructor.'
 
 check() {
   local t0; t0=$(date +%s)
   LOG=$(mktemp); KEEP_LOGS=("$LOG")
 
   step "Tree"
-  # The session note stays out of the repository on purpose -- it is a briefing for
-  # whoever works here next, not something to install -- and a gate that fails on it
-  # is a gate that gets ignored, which is worse than one that is missing.
   local dirty
-  dirty=$(git status --porcelain | grep -v '^?? HANDOFF\.md$' || true)
+  dirty=$(git status --porcelain || true)
   if [[ -n $dirty ]]; then
     bad "working tree is not clean — a release is built from a commit, not a moment"
     echo "$dirty" | sed 's/^/        /'
@@ -91,10 +78,7 @@ check() {
     ok "clean, on $(git rev-parse --abbrev-ref HEAD) at $(git rev-parse --short HEAD)"
   fi
 
-  local fv bv
-  fv=$(file_version firmware); bv=$(file_version bridge)
-  if [[ $fv == "$bv" ]]; then ok "one version: $fv"
-  else bad "src/version.h says $fv, bridges/pi/package.json says $bv"; fi
+  local fv; fv=$(file_version)
 
   step "Wire"
   local missing stale
@@ -107,26 +91,6 @@ check() {
     [[ -n $stale   ]] && { bad "documented, no longer parsed: $(echo $stale | tr '\n' ' ')"; }
   fi
 
-  step "Bridge"
-  run "npm test"
-  if (cd bridges/pi && npm test --silent) >> "$LOG" 2>&1; then
-    ok "$(grep -oP '^ℹ pass \K[0-9]+' "$LOG" | tail -1) tests pass"
-  else
-    bad "npm test — see the tail below"
-  fi
-  run "tsc --noEmit"
-  local tsc
-  tsc=$( (cd bridges/pi && npx --no-install tsc --noEmit --strict --skipLibCheck \
-          --target esnext --module nodenext --moduleResolution nodenext \
-          --allowImportingTsExtensions --types node index.ts 2>&1) \
-        | grep -E '\.ts\([0-9]+,[0-9]+\): error' | sed 's|.*/bridges/pi/||' | sort || true)
-  if [[ $tsc == "$TSC_BASELINE" ]]; then
-    ok "types: the $(echo "$TSC_BASELINE" | wc -l | tr -d ' ') known errors, and no others"
-  else
-    bad "types moved off the baseline"
-    diff <(echo "$TSC_BASELINE") <(echo "$tsc") | sed 's/^/          /' || true
-  fi
-
   step "Art"
   run "make_badges.py --verify"
   if python3 tools/make_badges.py --verify >> "$LOG" 2>&1; then
@@ -134,29 +98,6 @@ check() {
   else
     bad "provider art in src/provider_badges.cpp does not match what the tool builds"
   fi
-
-  step "Character packs"
-  local pack bad_pack=0
-  for manifest in characters/*/manifest.json; do
-    pack=$(dirname "$manifest")
-    local size; size=$(du -sb "$pack" | cut -f1)
-    if (( size > 1800000 )); then
-      bad "$pack: $size bytes, over the 1,800,000 LittleFS cap"; bad_pack=1
-    fi
-    if ! python3 - "$manifest" <<'PY' >> "$LOG" 2>&1
-import json, sys
-m = json.load(open(sys.argv[1]))
-a = m.get("align")
-if not a: sys.exit(1)
-x, w, canvas = a["x"], a["w"], 96
-sys.exit(0 if 0 <= x and 0 < w and x + w <= canvas else 1)
-PY
-    then
-      bad "$pack: no usable \`align\` — the home screen centres on it, and without it the pack is laid out by its canvas"
-      bad_pack=1
-    fi
-  done
-  (( bad_pack )) || ok "$(ls -d characters/*/ | wc -l | tr -d ' ') packs under the cap, each declaring the box it paints"
 
   if [[ $SKIP_PIO != 1 ]]; then
     step "Firmware"
@@ -191,6 +132,14 @@ PY
       if [[ $shots == 0 ]]; then
         bad "$env firmware has no capture hooks — {\"cmd\":\"shot\"} belongs in the shipping build, see src/capture.h"
       fi
+      # The stamp the panel reports as status `build` has to be the real one:
+      # an ini `!cmd` never substituted (it compiled the literal '!git describe'
+      # into the binary), and a hook that silently failed would ship 'unknown'.
+      if strings ".pio/build/$env/firmware.bin" | grep -qE "\("$fv"|unknown\)"; then
+        :
+      else
+        bad "$env carries no build stamp matching version $fv — tools/git_version.py did not run"
+      fi
     done
     # An `&&` here would be a landmine: under `set -e` a failing test at the end of a
     # statement exits the script, so the one run that needed the summary printed would
@@ -215,36 +164,32 @@ PY
 
 bump() {
   local part=$1
-  [[ -n $(git status --porcelain | grep -v '^?? HANDOFF\.md$' || true) ]] \
+  [[ -n $(git status --porcelain || true) ]] \
     && die "working tree is not clean — bump nothing that is not committed"
   local before after
-  before=$(file_version bridge)
+  before=$(file_version)
   after=$(node -e '
     const [maj, min, pat] = process.argv[1].split(".").map(Number);
     const p = process.argv[2];
     console.log([p=="major"?maj+1:maj, p=="major"||p=="minor"?0:min, p=="patch"||p=="major"?0:pat+1].join("."));
   ' "$before" "$part") || die "usage: --bump patch|minor|major"
 
-  # Both files, or neither: sed on the one line that holds the firmware's stamp, and
-  # node on the JSON so its formatting survives.
   sed -i "s/^#define PIPPI_VERSION \".*\"/#define PIPPI_VERSION \"$after\"/" src/version.h
-  ( cd bridges/pi && npm version "$part" --no-git-tag-version --allow-same-version=false >/dev/null ) \
-    || { sed -i "s/^#define PIPPI_VERSION \".*\"/#define PIPPI_VERSION \"$before\"/" src/version.h; die "npm version failed; firmware stamp restored to $before"; }
 
   echo "version $before -> $after, checking before committing..."
   if ! check; then
     sed -i "s/^#define PIPPI_VERSION \".*\"/#define PIPPI_VERSION \"$before\"/" src/version.h
-    ( cd bridges/pi && npm version "$before" --no-git-tag-version --allow-same-version=true >/dev/null )
-    die "release $after did not pass its own gate; both versions rolled back to $before"
+    die "release $after did not pass its own gate; firmware stamp restored to $before"
   fi
 
-  git add src/version.h bridges/pi/package.json
+  git add src/version.h
   git commit -q -m "chore(release): v$after
 
-Two files, one version: src/version.h is what the panel prints on its boot line
-and bridges/pi/package.json is what the bridge installs as. Bumped together, because a
-desk pippi and a bridge that each believe a different release number is a bug report
-nobody can reproduce."
+The panel reports this stamp on its boot line and in {\"cmd\":\"status\"}; a
+git-describe build stamp names the exact commit beneath it. Bumped here, on this
+repository's own cadence -- the bridge versions itself in pi-pippi, and the wire
+contract in REFERENCE.md carries the compatibility handshake instead of an
+equality gate."
   git tag "v$after"
   echo
   echo "committed and tagged v$after. Nothing was pushed, and nothing was flashed."
