@@ -56,7 +56,15 @@ uint32_t resident = 0;
 // half as loud to a person. Moving along this curve rather than re-rendering a
 // quieter pack is also what keeps the fallback tones and the samples in the same
 // balance, since both go through the same master.
-constexpr uint8_t MASTER_VOLUME = 90;
+//
+// 200 after the tones were heard at 90 and 255 on the same desk: 90 is audible
+// only with the room quiet, and 255 is the ceiling a person reaches for when
+// something is wrong. The law is quadratic, so 200 is √((200/90)²) = 2.2x the
+// amplitude of the number above, +6.9dB; 181 would be exactly +7dB if this ever
+// needs to be tunable to the decibel. The samples ride the same master, so a
+// pack that ships sounds/ gets the same lift as the tones -- which is the half
+// of this decision the tones cannot say on their own.
+constexpr uint8_t MASTER_VOLUME = 200;
 
 // Tones get a channel of their own, at the volume that leaves them exactly where
 // they always were: the old loudness was master 64 x channel 255, and holding
