@@ -13,53 +13,73 @@ BLE protocol so any desktop app or CLI bridge can push session state,
 permission prompts, and transcript snippets to the device — and read
 approvals back.
 
-This repository is versioned on its own cadence, independent of any bridge.
-`src/version.h` is the release stamp the panel reports; `scripts/release.sh`
-is the only thing allowed to bump it.
+## The reel
 
-> **Building your own bridge, or your own device for a different board?**
-> You don't need this code. See **[REFERENCE.md](REFERENCE.md)** for the wire
-> protocol: Nordic UART Service UUIDs, JSON schemas, and the folder push
-> transport. The reference bridge lives in
-> [pi-pippi/bridges/pi](https://github.com/kaichen/m5stack-desktop-buddy/tree/main/bridges/pi).
+One scripted tour of the hardware, captured from the device itself: every
+animated state, the provider marks, the approval dialog, the activity lamps —
+and every event sound, put back on the timeline in post. This is what the
+panel does; a download should look like this.
 
-## Hardware
+<div align="center">
+  <video src="demo.webm" controls width="640"></video>
+</div>
 
-Two boards are supported, both via the Arduino framework and M5Unified:
+The file is recorded, not rendered: `tools/capture_video.py --demo` photographs
+the panel through the `shot` readback and re-attaches the tones at the moments
+the console printed them (see [Capture](#capture) — the same tool captured
+this repository's release gates).
 
-| Board | Panel | Input | Power |
-| ----- | ----- | ----- | ----- |
-| **M5StickS3** | 135×240 portrait ST7789V2 | A, B | PM1 |
-| **M5Stack Core2** | 320×240 landscape ILI9341 + capacitive touch | A, B, C, touch | AXP192 / AXP2101 |
+## Install & flash
 
-## Build & flash
+Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/),
+then pick your board:
 
 ```bash
 pio run -e m5stack-core2          # or -e m5stick-s3
 pio run -e m5stack-core2 -t upload
+pio run -e m5stack-core2 -t erase # wipe a previously-flashed device first
 ```
+
+Both environments pin `espressif32` `6.12.0` (see `platformio.ini`): its
+Arduino core 2.0.17 is the last that ships the classic BLE GATT API
+`src/ble_bridge.cpp` speaks. The partition table is the framework's
+`no_ota.csv` — 2 MB app, ~1.9 MB LittleFS for character packs.
 
 After an upload the port is left at the bootloader baud; reset the readback
 baud before reading the log: `stty -F /dev/ttyACM0 115200 raw -echo`.
+`{"cmd":"status"}` on the console answers with the running `version` and
+`build` stamp — no boot-log timing lottery required.
 
-`{"cmd":"status"}` on `/dev/ttyACM0` answers with the running
-`version` — no boot-log timing lottery required. `{"cmd":"shot"}` streams the
-panel back for `tools/shot.py`. The `m5stack-core2-capture` env adds the
-`[lamp]` flip probe on top of the same capture hooks.
+## Configure
+
+On the device: **A** cycles screens, **hold A** (or **C** on the Core2) opens
+the menu, settings toggle sound, Bluetooth, the clock and the character.
+A face-down pet naps and refills; a shake makes it dizzy. The companion
+bridge — [pi-pippi](https://github.com/kaichen/m5stack-desktop-buddy) — pairs
+over BLE (`/pippi scan`, `/pippi connect`) and drives the pet from a coding
+session, including approval prompts answered on the device. Character packs
+(`bufo` ships) are authored under `pi-pippi/characters/` and flashed with
+`tools/flash_character.py`; the 1,800,000-byte cap is this device's LittleFS
+budget.
+
+## Where to look for more
+
+| Document | What it answers |
+| --- | --- |
+| [REFERENCE.md](REFERENCE.md) | the complete wire protocol: Nordic UART Service UUIDs, every JSON command and status field, the file-push transport — build your own bridge or device without reading a line of this repo |
+| [M5STICKS3_HARDWARE_ROADMAP.md](M5STICKS3_HARDWARE_ROADMAP.md) | board work: unused pins, power, and what each experiment found (`_ORIGINAL.md` keeps the source text) |
+| [pi-pippi](https://github.com/kaichen/m5stack-desktop-buddy) | the reference bridge, character packs, and the deeper device documentation |
+| `tools/` | each script's docstring: `shot.py` (panel readback), `capture_video.py` (this reel), `prep_character.py`, `flash_character.py`, `make_badges.py`, `prep_sounds.py` |
+| `scripts/release.sh` | what a release promises: wire fields documented *and* parsed, badge art matching the shipped pixels, both boards building, every binary photographable |
 
 ## Provider art
 
 `tools/make_badges.py` turns `assets/logos/` into `src/provider_badges.{h,cpp}`;
 `--verify` proves the checked-in art decodes to the shipped picture (16 badges
 × 2 sizes, silhouette floor 0.60). `assets/logos/SOURCES.json` records where
-each mark was fetched.
-
-## Character packs
-
-Packs are authored in [pi-pippi](https://github.com/kaichen/m5stack-desktop-buddy)
-under `characters/`; the tooling here prepares and flashes them
-(`tools/prep_character.py`, `tools/flash_character.py`). The 1,800,000-byte cap
-is this device's LittleFS budget.
+each mark was fetched. The mark on the home screen scales to the pet's measured
+ink height at runtime (`homeBadgeH`), so a pack re-cut taller than the baked
+constant never dwarfs it.
 
 ## Capture
 
@@ -72,14 +92,14 @@ at the recorded moment under the frames. Demo mode is not required --
 `--demo` merely arms `{"cmd":"demo","on":true}` for the scripted tour:
 
 ```bash
-tools/capture_video.py --demo --seconds 40 --out /tmp/demo.webm    # the README walkthrough
-tools/capture_video.py --seconds 20 --out /tmp/session.webm        # a live session
+tools/capture_video.py --demo --seconds 64 --out demo.webm   # the tour above
+tools/capture_video.py --seconds 20 --out /tmp/session.webm  # a live session
 ```
 
-A 320x240 readback yields 0.62fps measured (0.64 on a second run), so an event
-lands within ~1.6s of its true moment -- the readback, not this script, sets
-that floor. Frames keep their measured durations, so video and audio stay in
-step at whatever rate the device achieved.
+A 320x240 readback yields ~0.3-0.6fps measured, so an event lands within a
+frame of its true moment -- the readback, not this script, sets that floor.
+Frames keep their measured durations, so video and audio stay in step at
+whatever rate the device achieved.
 
 ## License
 
