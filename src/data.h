@@ -136,8 +136,10 @@ extern uint32_t _demoAnswerAt;
 // lights the square a colour the real bridge can never produce: measured on the
 // glass, `llamaswap` -> hue 303 rgb(184,70,178), `llama-swap` -> hue 136 green.
 // The screen the scene asks main.cpp to show; the values mirror DisplayMode
-// (DISP_NORMAL/DISP_PET/DISP_INFO) so the tour can put itself on the info
-// page -- the stats the info screen is -- instead of only the pet view.
+// (DISP_NORMAL/DISP_PET/DISP_INFO). The gauges-left/statistics-right page is
+// drawPet()'s petPage 0 -- the PET screen, not INFO, which is the
+// About/Controls/PI/DEVICE/Bluetooth/Credits tour. Asking INFO for a "stats"
+// scene recorded a reel that showed the credits and called them stats.
 enum _DemoScreen : uint8_t { DSPL_NORMAL = 0, DSPL_PET = 1, DSPL_INFO = 2 };
 
 struct _Fake {
@@ -162,7 +164,7 @@ static const _Fake _FAKES[] = {
   // tour that never shows it hides half of what the device reports. It carries
   // the busiest numbers of the set so the screen reads populated.
   {"stats",    4,2,1,true, 142000, "openai",    NULL,       NULL,   NULL,
-               NULL, DSPL_INFO, {NULL}},
+               NULL, DSPL_PET, {NULL}},
   {"busy",     4,3,0,false,  89000, "sglang",   "decode",   NULL,   NULL,
                "apply", DSPL_NORMAL, {"09:31 bash cargo build --release --features demo",
                 "09:30 read src/main.cpp", "09:29 edit src/data.h", NULL}},
