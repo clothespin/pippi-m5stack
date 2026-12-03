@@ -171,6 +171,16 @@ void applyDisplayMode() {
   characterInvalidate();  // redraws character on next tick (text mode path)
 }
 
+// data.h's demo rotation asks for each scene's screen here -- the same pair
+// the A button walks, so the tour's info page is drawn by drawInfo() exactly
+// as a person would reach it. Values mirror _DemoScreen (see data.h).
+void dataDemoScreen(uint8_t disp) {
+  if (disp >= DISP_COUNT) disp = DISP_NORMAL;
+  if (displayMode == disp) return;
+  displayMode = disp;
+  applyDisplayMode();
+}
+
 const char* menuItems[] = { "settings", "turn off", "help", "about", "demo", "close" };
 const uint8_t MENU_N = 6;
 

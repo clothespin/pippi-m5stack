@@ -109,11 +109,19 @@ struct TamaState {
 //   asleep → no data, all zeros, "No Pi connected"
 // ---------------------------------------------------------------------------
 
-static uint32_t _lastLiveMs = 0;
-static uint32_t _lastBtByteMs = 0;   // hasClient() lies; track actual BT traffic
-static bool     _demoMode   = false;
-static uint8_t  _demoIdx    = 0;
-static uint32_t _demoNext   = 0;
+// These are `extern`, not `static`: a `static` global in a header gives every
+// translation unit that includes data.h its OWN copy. `cmd:demo` arriving on the
+// serial line ran dataSetDemo() in xfer.cpp, which set xfer.o's `_demoMode`,
+// answered `ok:true`, and left main.o's `_demoMode` false -- the tour never
+// rotated, so a 90s capture logged 0 events while the ack insisted it was on.
+// (The keyboard path in main.cpp set its own copy, which is why the bug only
+// bit the serial command.) One definition lives in data.cpp.
+extern uint32_t _lastLiveMs;
+extern uint32_t _lastBtByteMs;  // hasClient() lies; track actual BT traffic
+extern bool     _demoMode;
+extern uint8_t  _demoIdx;
+extern uint32_t _demoNext;
+extern uint32_t _demoAnswerAt;
 
 // Each scenario describes the whole home screen, not just the counters: whose
 // mark sits beside the pet, which half of a response the lamps say is in
@@ -127,6 +135,11 @@ static uint32_t _demoNext   = 0;
 // computed from those hyphenless bytes. Hand the demo the hyphenated form and it
 // lights the square a colour the real bridge can never produce: measured on the
 // glass, `llamaswap` -> hue 303 rgb(184,70,178), `llama-swap` -> hue 136 green.
+// The screen the scene asks main.cpp to show; the values mirror DisplayMode
+// (DISP_NORMAL/DISP_PET/DISP_INFO) so the tour can put itself on the info
+// page -- the stats the info screen is -- instead of only the pet view.
+enum _DemoScreen : uint8_t { DSPL_NORMAL = 0, DSPL_PET = 1, DSPL_INFO = 2 };
+
 struct _Fake {
   const char* n;
   uint8_t     t, r, w;
@@ -137,40 +150,47 @@ struct _Fake {
   const char* tool;        // asking only: the tool name the dialog shows large
   const char* hint;        // asking only: what it wants to run
   const char* snd;         // entry cue by name (enum Snd order), NULL for none
+  uint8_t     disp;        // _DemoScreen: which screen the scene plays on
   const char* lines[4];    // transcript newest first; NULL ends the list
 };
 static const _Fake _FAKES[] = {
   {"asleep",   0,0,0,false,      0, "",         NULL,       NULL,   NULL,
-               NULL, {NULL}},
+               NULL, DSPL_NORMAL, {NULL}},
   {"one idle", 1,0,0,false,  12000, "anthropic",NULL,       NULL,   NULL,
-               "move", {"09:12 edit src/data.h", NULL}},
+               "move", DSPL_NORMAL, {"09:12 edit src/data.h", NULL}},
+  // The stats page: the info screen is the only place the counters live, and a
+  // tour that never shows it hides half of what the device reports. It carries
+  // the busiest numbers of the set so the screen reads populated.
+  {"stats",    4,2,1,true, 142000, "openai",    NULL,       NULL,   NULL,
+               NULL, DSPL_INFO, {NULL}},
   {"busy",     4,3,0,false,  89000, "sglang",   "decode",   NULL,   NULL,
-               "apply", {"09:31 bash cargo build --release --features demo",
+               "apply", DSPL_NORMAL, {"09:31 bash cargo build --release --features demo",
                 "09:30 read src/main.cpp", "09:29 edit src/data.h", NULL}},
   {"attention",2,1,1,false,  45000, "llamaswap","prefill", NULL,   NULL,
-               "timeout", {"09:44 waiting on a decision",
+               "timeout", DSPL_NORMAL, {"09:44 waiting on a decision",
                 "09:43 edit bridges/pi/bridge.ts", NULL}},
   {"completed",1,0,0,true,  142000, "openai",   NULL,       NULL,   NULL,
-               "approve", {"09:52 done: tests green", "09:51 bash npm test", NULL}},
+               "approve", DSPL_NORMAL, {"09:52 done: tests green", "09:51 bash npm test", NULL}},
   {"asking",   1,1,1,false,  23000, "anthropic",NULL,       "bash",
                "git push origin main",
-               "prompt", {"09:58 needs a decision", NULL}},
+               "prompt", DSPL_NORMAL, {"09:58 needs a decision", NULL}},
   // The destructive pair the panel exists for: a request that armed, then a
   // wipe that executed. Their tones are the two a person must be able to tell
   // apart with the room quiet, so the tour plays them beside each other.
   {"armed",    1,1,1,false,  23000, "anthropic",NULL,       "bash",
                "rm -rf build",
-               "arm", {"09:59 armed: confirm to wipe", NULL}},
+               "arm", DSPL_NORMAL, {"09:59 armed: confirm to wipe", NULL}},
   {"wiped",    1,0,0,false,  23000, "anthropic",NULL,       NULL,   NULL,
-               "wipe", {"09:59 wiped: build/", NULL}},
+               "wipe", DSPL_NORMAL, {"09:59 wiped: build/", NULL}},
 };
 static const uint8_t FAKE_N = sizeof(_FAKES) / sizeof(_FAKES[0]);
 
 // Set when the panel answers the demo's prompt: there is no bridge to take the
 // question off the screen, so the demo schedules its own clearance. The
 // answered "approved" header gets this long to be read, then the prompt goes
-// the way a bridge's next snapshot would clear it.
-static uint32_t _demoAnswerAt = 0;
+// the way a bridge's next snapshot would clear it. (Defined in data.cpp -- see
+// the extern block above for why.)
+extern uint32_t _demoAnswerAt;
 
 inline void dataSetDemo(bool on) {
   _demoMode = on;
@@ -180,6 +200,10 @@ inline void dataSetDemo(bool on) {
   if (on) { _demoIdx = 0; _demoNext = millis() + 8000; }
 }
 inline bool dataDemo() { return _demoMode; }
+
+// Implemented in main.cpp: moves the panel to the scene's screen (and back),
+// through the same applyDisplayMode() the A button walks.
+void dataDemoScreen(uint8_t disp);
 
 // Called from the same BtnA/BtnB handlers a live prompt runs through. Outside
 // demo it does nothing -- a real bridge receives the permission command and is
@@ -430,6 +454,7 @@ inline void dataPoll(TamaState* out) {
       entered = true;
     }
     const _Fake& s = _FAKES[_demoIdx];
+    if (entered) dataDemoScreen(s.disp);   // the tour visits the info page too
     if (entered && s.snd && strcmp(s.n, "asking") != 0) {
       // Same name resolution `cmd:snd` uses, in the enum's order; a typo in
       // the table must not fall through to whatever id 0 happens to be.

@@ -119,9 +119,39 @@ inline bool xferCommand(JsonDocument& doc) {
   if (strcmp(cmd, "demo") == 0) {
     // Toggles like the menu's Demo item unless `on` says otherwise, and reports the
     // state it ended in through `n` so a test script can confirm instead of assume.
-    const bool on = (doc["on"] | (uint32_t)(dataDemo() ? 0u : 1u)) != 0;
+    // `is<bool>()`, not `| 0u`/`| (uint32_t)`: ArduinoJson coerces a JSON number
+    // only to its own type, and BOTH integer reads of a JSON *bool* return 0 --
+    // measured: `{"on":true}` answered `n:0` under each spelling. The old line
+    // silently took the toggle branch, so an already-running tour was turned OFF
+    // behind a lying `ok:true`, muting a whole capture. `captured()` separates
+    // "absent -> toggle" from "present -> obey", whatever the JSON type.
+    const bool on = doc["on"].is<bool>() ? (bool)doc["on"]
+                                         : !dataDemo();
     dataSetDemo(on);
     _xAck("demo", true, on ? 1 : 0);
+    return true;
+  }
+
+  if (strcmp(cmd, "baud") == 0) {
+    // The console line's rate, for the shot readback: the panel hands over a
+    // frame in ~118ms, but 153,600 raw bytes -- or ~25KB run-length coded,
+    // then hex -- crawl at 115200 (11.5KB/s), which is where the measured
+    // 2-4s per frame lives. The Core2's USB-UART bridge is a CP2104, good to
+    // 2M; the ESP32 re-tunes UART0 with a second begin(), keeping the config.
+    // The ack goes out at the OLD rate and `n` names the one about to take
+    // over, then a short drain lets the line go idle before the switch -- the
+    // bytes already in the host's queue arrive normally. 115200 returns on
+    // every boot, so a forgotten 2M is not sticky.
+    static const uint32_t kRates[] = {115200, 230400, 460800, 921600, 1000000, 2000000};
+    const uint32_t want = doc["rate"] | 0u;
+    int hit = -1;
+    for (int i = 0; i < (int)(sizeof(kRates) / sizeof(kRates[0])); i++)
+      if (kRates[i] == want) { hit = i; break; }
+    if (hit < 0) { _xAck("baud", false); return true; }
+    _xAck("baud", true, want);
+    Serial.flush();
+    delay(20);              // the ack's last byte, then the line re-tunes
+    Serial.begin(want);     // re-begins UART0 at the new rate
     return true;
   }
 
