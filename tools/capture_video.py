@@ -294,30 +294,37 @@ def build_audio(events: list[tuple[float, str]], total_s: float, path: Path) -> 
 
 def mux(frames_dir: Path, out: Path, audio: Path | None,
         crf: int, codec: str, total_s: float) -> None:
-    """Variable-frame-time concat: the list carries each frame's measured duration, so
-    the video keeps step with the audio even though the readback never hit a steady
-    fps; the last frame absorbs the remainder so video and audio end together."""
-    listing = frames_dir / "frames.txt"
+    """Constant-rate video over the PNG sequence, timed by the measured wall time.
+
+    The concat list used to carry each frame's measured duration on `duration`
+    lines under `-fps_mode vfr` -- and a player is free to ignore them: ffprobe
+    reported every VP9 frame `duration=0.040000` (the 25fps timebase default),
+    23 pictures in under a second of video followed by 66s of the last one held
+    on screen, Firefox verbatim. Trying to fix it inside concat made things
+    worse: an undated `ffconcat` list plus `-r` truncated 21 entries to 2 frames
+    (0.08s of video), with or without explicit duplicate `file` lines -- the
+    demuxer's index timestamps cannot survive a fractional rate. So the frames
+    go in through image2's numbered-sequence input at the achieved rate: n
+    frames over total_s means one every total_s/n seconds, and the container
+    stamps each one `duration=total_s/n` for every player to read. The
+    quantization is the same the readback already imposed -- a frame can only
+    be placed as finely as it arrived.
+    """
     names = sorted(p.name for p in frames_dir.glob("*.png"))
     if not names:
         raise CaptureError("no frames captured; nothing to mux")
-    each = total_s / len(names)
-    with open(listing, "w") as f:
-        f.write("ffconcat version 1.0\n")
-        for name in names:
-            f.write(f"file '{name}'\nduration {each:.6f}\n")
-        # The final file line with no duration runs the last frame to the end of the
-        # audio rather than dropping it, which is what keeps the two tracks equal.
-        f.write(f"file '{names[-1]}'\n")
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
-           "-i", str(listing)]
+    step = total_s / len(names)
+    rate = f"{1.0 / step:.6f}"
+    # image2 reads the zero-padded run capture() wrote (00000.png..); the sort
+    # of names confirms the run is contiguous from 0 before betting on it.
+    expect = [f"{i:05d}.png" for i in range(len(names))]
+    if names != expect:
+        raise CaptureError(f"frames are not a contiguous 00000.png run: {names[:3]}...")
+    cmd = ["ffmpeg", "-y", "-loglevel", "error",
+           "-framerate", rate, "-i", str(frames_dir / "%05d.png")]
     if audio:
         cmd += ["-i", str(audio), "-map", "0:v", "-map", "1:a", "-c:a", "libopus", "-b:a", "96k"]
-    # -fps_mode is an output option here: as an input option n9.1 applies it to the
-    # audio file and refuses. -r is deliberately absent -- vfr and -r are called
-    # "contradictory" by ffmpeg, and the per-frame `duration` lines already carry the
-    # measured timing, which is the point: the readback never hits a steady fps.
-    cmd += ["-fps_mode", "vfr",
+    cmd += ["-r", rate, "-fps_mode", "cfr",
             "-c:v", codec, "-crf", str(crf), "-b:v", "0", "-pix_fmt", "yuv420p", str(out)]
     print("  " + " ".join(cmd), flush=True)
     subprocess.run(cmd, check=True)
