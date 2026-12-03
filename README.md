@@ -89,7 +89,8 @@ and puts the sound back in post. The readback photographs the panel but cannot
 hear it, so the capture runs beside the console and timestamps every
 `[snd] play <name>` the device prints; the mux synthesizes that event's
 `tone()` (Hz/ms from `src/sounds.cpp`, checked against the C++ by `--selftest`)
-at the recorded moment under the frames. Demo mode is not required --
+at the recorded moment under the frames, mixed at `GAIN` (−38dBFS — the level
+the desk settled on after four halvings). Demo mode is not required --
 `--demo` merely arms `{"cmd":"demo","on":true}` for the scripted tour:
 
 ```bash
