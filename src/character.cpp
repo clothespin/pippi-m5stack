@@ -1,5 +1,6 @@
 #include "character.h"
 #include "board.h"   // HOME_H: the band this art is centered in, shared with the transcript under it
+#include "data.h"    // dataDemo(): the tour's slow-motion scale lives with the tour
 #include <M5Unified.h>
 #include <LittleFS.h>
 #include <AnimatedGIF.h>
@@ -454,5 +455,12 @@ void characterTick() {
     animPauseUntil = now + ANIM_PAUSE_MS;
     return;
   }
-  nextFrameAt = now + (delayMs > 0 ? delayMs : 100);
+  // The demo plays at 1/4 speed on purpose: the readback sustains ~3fps at
+  // 2M (measured 0.30s/frame: 119ms panel read + encode/write), so a normal
+  // 100ms-frame GIF is undersampled 1 in 4. Slow the clock 4x, capture, and
+  // speed the video back up in post -- 3fps of a 4x-slower pet IS 12fps of
+  // real motion, with the event audio re-attached at its logged moment and
+  // scaled the same 4x. Scene rotation and the answer timer stay at wall
+  // speed; only the animation tick stretches.
+  nextFrameAt = now + (uint32_t)(delayMs > 0 ? delayMs : 100) * (dataDemo() ? 4 : 1);
 }
