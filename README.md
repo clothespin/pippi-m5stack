@@ -3,7 +3,7 @@
 > Forked from
 > [anthropics/claude-desktop-buddy](https://github.com/anthropics/claude-desktop-buddy)
 > and generalized to support multiple coding agents, not just Claude.
-> Extracted from the [pi-pippi](https://github.com/kaichen/m5stack-desktop-buddy)
+> Extracted from the [pi-pippi](https://github.com/clothespin/pi-pippi)
 > monorepo by `git subtree split -P src`, so `git blame` still reaches back
 > through every firmware commit.
 
@@ -35,7 +35,7 @@ pio run -e m5stack-core2 -t upload    # or -e m5stick-s3
 ```
 
 That's the whole install: press any button to wake the pet, then pair it with
-the [pi-pippi bridge](https://github.com/kaichen/m5stack-desktop-buddy)
+the [pi-pippi bridge](https://github.com/clothespin/pi-pippi)
 (`/pippi scan`, `/pippi connect`). Flashing a second time keeps settings;
 `pio run -e m5stack-core2 -t erase` wipes a previously-flashed device first.
 
@@ -89,7 +89,7 @@ flashes one over USB instead of Bluetooth).
 | --- | --- |
 | [REFERENCE.md](REFERENCE.md) | the complete wire protocol: Nordic UART Service UUIDs, every JSON command and status field, the file-push transport — build your own bridge or device without reading a line of this repo |
 | [M5STICKS3_HARDWARE_ROADMAP.md](M5STICKS3_HARDWARE_ROADMAP.md) | board work: unused pins, power, and what each experiment found (`_ORIGINAL.md` keeps the source text) |
-| [pi-pippi](https://github.com/kaichen/m5stack-desktop-buddy) | the reference bridge, character packs, and the deeper device documentation |
+| [pi-pippi](https://github.com/clothespin/pi-pippi) | the reference bridge, character packs, and the deeper device documentation |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | building and releasing: gates, `tools/`, provider art, the capture pipeline |
 | `scripts/release.sh` | what a release promises: wire fields documented *and* parsed, badge art matching the shipped pixels, both boards building, every binary photographable |
 
