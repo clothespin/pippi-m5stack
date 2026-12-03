@@ -7,13 +7,14 @@
 > monorepo by `git subtree split -P src`, so `git blame` still reaches back
 > through every firmware commit.
 
-The firmware for the desk pet **pippi**, built for M5Stack hardware
-(currently M5StickS3 and M5Stack Core2). It speaks a simple, agent-neutral
-BLE protocol so any desktop app or CLI bridge can push session state,
-permission prompts, and transcript snippets to the device — and read
-approvals back.
+The firmware for the desk pet **pippi** — a small M5Stack companion that
+watches your coding agent over Bluetooth. It sleeps when nothing is
+happening, wakes when sessions start, waves when an approval is waiting, and
+lets you answer from the device; your agent keeps asking in the terminal and
+the first answer wins. This repository turns an M5StickS3 or M5Stack Core2
+into that pet.
 
-## The reel
+## See it work
 
 One scripted tour of the hardware, captured from the device itself: every
 animated state, the provider marks, the approval dialog, the activity lamps —
@@ -24,44 +25,63 @@ panel does; a download should look like this.
   <video src="demo.webm" controls width="640"></video>
 </div>
 
-The file is recorded, not rendered: `tools/capture_video.py --demo --speed 4`
-photographs the panel through the `shot` readback and re-attaches the tones at
-the moments the console printed them -- the tour visits every screen,
-including the stats page (see [Capture](#capture) — the same tool captured
-this repository's release gates).
+## Install
 
-## Install & flash
-
-Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/),
-then pick your board:
+You need [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/)
+and an M5Stack board on USB.
 
 ```bash
-pio run -e m5stack-core2          # or -e m5stick-s3
-pio run -e m5stack-core2 -t upload
-pio run -e m5stack-core2 -t erase # wipe a previously-flashed device first
+pio run -e m5stack-core2 -t upload    # or -e m5stick-s3
 ```
 
-Both environments pin `espressif32` `6.12.0` (see `platformio.ini`): its
-Arduino core 2.0.17 is the last that ships the classic BLE GATT API
-`src/ble_bridge.cpp` speaks. The partition table is the framework's
-`no_ota.csv` — 2 MB app, ~1.9 MB LittleFS for character packs.
+That's the whole install: press any button to wake the pet, then pair it with
+the [pi-pippi bridge](https://github.com/kaichen/m5stack-desktop-buddy)
+(`/pippi scan`, `/pippi connect`). Flashing a second time keeps settings;
+`pio run -e m5stack-core2 -t erase` wipes a previously-flashed device first.
 
-After an upload the port is left at the bootloader baud; reset the readback
-baud before reading the log: `stty -F /dev/ttyACM0 115200 raw -echo`.
-`{"cmd":"status"}` on the console answers with the running `version` and
-`build` stamp — no boot-log timing lottery required.
+After an upload the port is left at the bootloader baud; reset it before
+reading the console: `stty -F /dev/ttyACM0 115200 raw -echo`. Asking
+`{"cmd":"status"}` answers with the running `version` and `build` stamp, so
+you can confirm what is on the device without a boot-log timing lottery.
 
 ## Configure
 
-On the device: **A** cycles screens, **hold A** (or **C** on the Core2) opens
-the menu, settings toggle sound, Bluetooth, the clock and the character.
-A face-down pet naps and refills; a shake makes it dizzy. The companion
-bridge — [pi-pippi](https://github.com/kaichen/m5stack-desktop-buddy) — pairs
-over BLE (`/pippi scan`, `/pippi connect`) and drives the pet from a coding
-session, including approval prompts answered on the device. Character packs
-(`bufo` ships) are authored under `pi-pippi/characters/` and flashed with
-`tools/flash_character.py`; the 1,800,000-byte cap is this device's LittleFS
-budget.
+On the device:
+
+| Press | Does |
+| --- | --- |
+| **A** | next screen (home · pet · stats) |
+| **B** | scroll the transcript / next page |
+| **C** or **hold A** | open the menu |
+| tap (Core2) | the button or row under your finger |
+
+The settings menu toggles sound, Bluetooth, the clock, and the character;
+*next pet* cycles the built-in characters. Face the pet down and it naps,
+refilling energy; shake it and it gets dizzy. Menu → *turn off* is a hard off
+on the Core2 (its power controller): wake it with the side button or USB.
+
+The companion bridge drives everything else from a coding session —
+renaming the pet, saying whose desk it is, choosing which actions ask for
+approval, and streaming custom character packs
+(`tools/flash_character.py -e m5stack-core2 ../pi-pippi/characters/bufo`
+flashes one over USB instead of Bluetooth).
+
+## Which board
+
+| Board | Panel | Input | Notes |
+| ----- | ----- | ----- | ----- |
+| **M5StickS3** | 135×240 portrait ST7789V2 | A, B | pocketable |
+| **M5Stack Core2** | 320×240 landscape ILI9341 + capacitive touch | A, B, C, touch | needs a v1.1/Grey board (PSRAM) |
+
+## If something is off
+
+- **Black screen** — the panel auto-powers-off after 30s; any button or tap
+  wakes it (the wake tap is eaten, so brushing past can't answer a prompt).
+- **`canvas alloc failed` at boot** — the board is an original Core2 v1.0
+  without PSRAM; v1.1 and Grey are supported.
+- **Shake/face-down misfire** — the motion thresholds live in
+  `src/main.cpp` and vary with how the board sits on your desk.
+- **Which build is on the device?** — `{"cmd":"status"}` on the console.
 
 ## Where to look for more
 
@@ -70,42 +90,8 @@ budget.
 | [REFERENCE.md](REFERENCE.md) | the complete wire protocol: Nordic UART Service UUIDs, every JSON command and status field, the file-push transport — build your own bridge or device without reading a line of this repo |
 | [M5STICKS3_HARDWARE_ROADMAP.md](M5STICKS3_HARDWARE_ROADMAP.md) | board work: unused pins, power, and what each experiment found (`_ORIGINAL.md` keeps the source text) |
 | [pi-pippi](https://github.com/kaichen/m5stack-desktop-buddy) | the reference bridge, character packs, and the deeper device documentation |
-| `tools/` | each script's docstring: `shot.py` (panel readback), `capture_video.py` (this reel), `prep_character.py`, `flash_character.py`, `make_badges.py`, `prep_sounds.py` |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | building and releasing: gates, `tools/`, provider art, the capture pipeline |
 | `scripts/release.sh` | what a release promises: wire fields documented *and* parsed, badge art matching the shipped pixels, both boards building, every binary photographable |
-
-## Provider art
-
-`tools/make_badges.py` turns `assets/logos/` into `src/provider_badges.{h,cpp}`;
-`--verify` proves the checked-in art decodes to the shipped picture (16 badges
-× 2 sizes, silhouette floor 0.60). `assets/logos/SOURCES.json` records where
-each mark was fetched. The mark on the home screen scales to the pet's measured
-ink height at runtime (`homeBadgeH`), so a pack re-cut taller than the baked
-constant never dwarfs it.
-
-## Capture
-
-`tools/capture_video.py` stitches a sequence of `shot` readbacks into a `.webm`
-and puts the sound back in post. The readback photographs the panel but cannot
-hear it, so the capture runs beside the console and timestamps every
-`[snd] play <name>` the device prints; the mux synthesizes that event's
-`tone()` (Hz/ms from `src/sounds.cpp`, checked against the C++ by `--selftest`)
-at the recorded moment under the frames, mixed at `GAIN` (−38dBFS — the level
-the desk settled on after four halvings). Demo mode is not required --
-`--demo` merely arms `{"cmd":"demo","on":true}` for the scripted tour:
-
-```bash
-tools/capture_video.py --demo --seconds 95 --speed 4 --out demo.webm  # the tour above
-tools/capture_video.py --seconds 20 --out /tmp/session.webm           # a live session
-```
-
-A 320x240 readback yields ~0.3-0.6fps measured (0.27-0.51 across runs at 2M),
-so an event lands within a frame of its true moment -- the readback, not this
-script, sets that floor. The demo therefore animates at 1/4 speed while its
-scene clock keeps wall time, and `--speed 4` restores real time in post: 3fps
-of a 4x-slower pet is 12fps of true motion, and every logged moment and the
-audio track divide by the same factor, so a `wipe` logged at 20.7s sounds at
-20.7s of the finished clip. Frames keep their measured durations, so video
-and audio stay in step at whatever rate the device achieved.
 
 ## License
 
