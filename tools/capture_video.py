@@ -293,7 +293,7 @@ def build_audio(events: list[tuple[float, str]], total_s: float, path: Path) -> 
 # ---------------------------------------------------------------- mux
 
 def mux(frames_dir: Path, out: Path, audio: Path | None,
-        crf: int, codec: str, total_s: float) -> None:
+        crf: int, codec: str, capture_s: float, total_s: float) -> None:
     """Constant-rate video over the PNG sequence, timed by the measured wall time.
 
     The concat list used to carry each frame's measured duration on `duration`
@@ -313,8 +313,11 @@ def mux(frames_dir: Path, out: Path, audio: Path | None,
     names = sorted(p.name for p in frames_dir.glob("*.png"))
     if not names:
         raise CaptureError("no frames captured; nothing to mux")
-    step = total_s / len(names)
-    rate = f"{1.0 / step:.6f}"
+    # The frames arrived one every capture_s/n in real device time; the output
+    # rate divides that by --speed, so each stamped frame is 1/rate =
+    # (capture_s/n)/speed = total_s/n seconds and the n slots sum to total_s --
+    # the same span as the scaled audio, track for track.
+    rate = f"{len(names) / total_s:.6f}"
     # image2 reads the zero-padded run capture() wrote (00000.png..); the sort
     # of names confirms the run is contiguous from 0 before betting on it.
     expect = [f"{i:05d}.png" for i in range(len(names))]
@@ -407,6 +410,16 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--codec", default="libvpx-vp9",
                     help="libvpx-vp9 (small) or libvpx (fast, VP8)")
     ap.add_argument("--crf", type=int, default=32, help="quality for the panel art")
+    ap.add_argument("--speed", type=float, default=1.0, metavar="FACTOR",
+                    help="playback acceleration: video plays FACTOR times faster "
+                         "(0.25-4). The demo runs its animation at 1/4 speed "
+                         "(src/character.cpp) because the readback sustains ~3fps, "
+                         "so --speed 4 restores real time: 3fps of a 4x-slower pet "
+                         "IS 12fps of true motion, and the audio timeline divides "
+                         "by the same factor -- 3.33s of slowed motion lands on "
+                         "0.83s, events stay at their moments ÷ 4. 115200 builds "
+                         "(no {\"cmd\":\"baud\"}) would need 0.08; clamp 4 caps "
+                         "the 2M-era tool honestly.")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args(argv)
 
@@ -445,17 +458,21 @@ def main(argv: list[str]) -> int:
         if n == 0:
             raise CaptureError("no frames captured: is the device flashed? "
                                "pio run -e m5stack-core2 -t upload")
-        # The concat spacing must divide the *measured* wall time, not the requested
-        # seconds: asking for 70 and capturing 72.3 compressed the timeline 3.2% and
-        # slid a 56.7s event to 54.9s, drifting further the longer the clip runs.
-        total_s = wall
+        # The frame spacing must divide the *measured* wall time, not the
+        # requested seconds: asking for 70 and capturing 72.3 compressed the
+        # timeline 3.2% and slid a 56.7s event to 54.9s, drifting further the
+        # longer the clip runs. --speed then rescales both tracks together:
+        # the device's 1/4-speed animation and its slowed audio clock are the
+        # same 4x, so events land at their logged moment ÷ 4.
+        speed = min(4.0, max(0.25, args.speed))
+        total_s = wall / speed
         audio = None
         if not args.no_audio:
             audio = frames_dir / "audio.wav"
-            placed = build_audio([(t, name) for _, t, name in events],
+            placed = build_audio([(t / speed, name) for _, t, name in events],
                                  total_s, audio)
             print(f"  {placed}/{len(events)} events -> {audio.name}", flush=True)
-        mux(frames_dir, out, audio, args.crf, args.codec, total_s)
+        mux(frames_dir, out, audio, args.crf, args.codec, wall, total_s)
     finally:
         if owns_dir and not args.keep_frames:
             shutil.rmtree(frames_dir, ignore_errors=True)

@@ -24,9 +24,10 @@ panel does; a download should look like this.
   <video src="demo.webm" controls width="640"></video>
 </div>
 
-The file is recorded, not rendered: `tools/capture_video.py --demo` photographs
-the panel through the `shot` readback and re-attaches the tones at the moments
-the console printed them (see [Capture](#capture) — the same tool captured
+The file is recorded, not rendered: `tools/capture_video.py --demo --speed 4`
+photographs the panel through the `shot` readback and re-attaches the tones at
+the moments the console printed them -- the tour visits every screen,
+including the stats page (see [Capture](#capture) — the same tool captured
 this repository's release gates).
 
 ## Install & flash
@@ -92,14 +93,18 @@ at the recorded moment under the frames. Demo mode is not required --
 `--demo` merely arms `{"cmd":"demo","on":true}` for the scripted tour:
 
 ```bash
-tools/capture_video.py --demo --seconds 64 --out demo.webm   # the tour above
-tools/capture_video.py --seconds 20 --out /tmp/session.webm  # a live session
+tools/capture_video.py --demo --seconds 95 --speed 4 --out demo.webm  # the tour above
+tools/capture_video.py --seconds 20 --out /tmp/session.webm           # a live session
 ```
 
-A 320x240 readback yields ~0.3-0.6fps measured, so an event lands within a
-frame of its true moment -- the readback, not this script, sets that floor.
-Frames keep their measured durations, so video and audio stay in step at
-whatever rate the device achieved.
+A 320x240 readback yields ~0.3-0.6fps measured (0.27-0.51 across runs at 2M),
+so an event lands within a frame of its true moment -- the readback, not this
+script, sets that floor. The demo therefore animates at 1/4 speed while its
+scene clock keeps wall time, and `--speed 4` restores real time in post: 3fps
+of a 4x-slower pet is 12fps of true motion, and every logged moment and the
+audio track divide by the same factor, so a `wipe` logged at 20.7s sounds at
+20.7s of the finished clip. Frames keep their measured durations, so video
+and audio stay in step at whatever rate the device achieved.
 
 ## License
 
