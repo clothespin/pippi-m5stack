@@ -65,7 +65,8 @@ TONES = {
 }
 
 RATE = 16000          # the mixer's resolution; a 30ms tone is 480 samples
-GAIN = 0.5            # -6dBFS: two events landing together still cannot clip
+GAIN = 0.1            # -20dBFS: 0.5 rattled the desk at reel level (user m01892);
+                      # two events landing together still cannot clip
 RAMP = 8              # samples of attack/release, keeps a square wave from clicking
 
 
@@ -369,7 +370,7 @@ def selftest() -> int:
             check("wav width", w.getsampwidth(), 2)
             check("wav frames", w.getnframes(), RATE + RATE // 2)
         check("saturates", build_saturate(1.0)[1], 32767)          # clamped, not wrapped
-        check("headroom sums", build_saturate(GAIN)[1], 32766)     # 2x16383 fits a int16
+        check("headroom sums", build_saturate(GAIN)[1], int(GAIN * 32767) * 2)
 
     # The table is a copy of the firmware's; read the C++ and prove it.
     src = Path(__file__).resolve().parent.parent / "src" / "sounds.cpp"
