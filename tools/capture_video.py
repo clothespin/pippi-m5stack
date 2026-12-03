@@ -65,7 +65,7 @@ TONES = {
 }
 
 RATE = 16000          # the mixer's resolution; a 30ms tone is 480 samples
-GAIN = 0.1            # -20dBFS: 0.5 rattled the desk at reel level (user m01892);
+GAIN = 0.05           # -26dBFS: even 0.1 was hot at player volume (user m01927);
                       # two events landing together still cannot clip
 RAMP = 8              # samples of attack/release, keeps a square wave from clicking
 
