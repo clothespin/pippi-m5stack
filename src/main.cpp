@@ -31,8 +31,10 @@ const int CY_BASE = 120;
 const uint16_t HOT   = 0xFA20;   // red-orange: warnings, impatience, deny
 const uint16_t PANEL = 0x2104;   // overlay panel background
 
-enum PersonaState { P_SLEEP, P_IDLE, P_BUSY, P_ATTENTION, P_CELEBRATE, P_DIZZY, P_HEART };
-const char* stateNames[] = { "sleep", "idle", "busy", "attention", "celebrate", "dizzy", "heart" };
+enum PersonaState { P_SLEEP, P_IDLE, P_BUSY, P_BUSY_PREFILL, P_BUSY_DECODE,
+                    P_ATTENTION, P_CELEBRATE, P_DIZZY, P_HEART };
+const char* stateNames[] = { "sleep", "idle", "busy", "busy_prefill", "busy_decode",
+                             "attention", "celebrate", "dizzy", "heart" };
 
 TamaState    tama;
 PersonaState baseState   = P_SLEEP;
@@ -615,7 +617,13 @@ PersonaState derive(const TamaState& s) {
   if (!s.connected)            return P_SLEEP;
   if (s.sessionsWaiting > 0)   return P_ATTENTION;
   if (s.recentlyCompleted)     return P_CELEBRATE;
-  if (s.sessionsRunning >= 3)  return P_BUSY;
+  // The two halves of a response are different waits and now wear different
+  // art: reading the prompt is the spinning atom, writing the answer is the
+  // note. `busy` remains the fallback for an older bridge that sends no phase,
+  // and for the running>=3 rule the face has always obeyed.
+  if (s.sessionsRunning >= 3)  return s.phase == PHASE_PREFILL ? P_BUSY_PREFILL
+                                       : s.phase == PHASE_DECODE ? P_BUSY_DECODE
+                                                                 : P_BUSY;
   return P_IDLE;   // connected, 0+ sessions, nothing urgent — hang out
 }
 
@@ -1735,6 +1743,13 @@ void loop() {
   bleTick();
   dataPoll(&tama);
   if (statsPollLevelUp()) triggerOneShot(P_CELEBRATE, 3000);
+  // A finished call is an event, not a state: one loop of the gag, then back to
+  // whatever the session is doing. Success flips him over; failure is the same
+  // tornado the shake asks for, with no cooldown -- the call is the reason, and
+  // two calls failing should show it twice. Consumed here so the next loop
+  // reads the *next* event rather than repeating this one.
+  if (tama.event == EVENT_TOOL_OK)   { tama.event = EVENT_NONE; triggerOneShot(P_CELEBRATE, 3000); }
+  if (tama.event == EVENT_TOOL_FAIL) { tama.event = EVENT_NONE; triggerOneShot(P_DIZZY, 2000); }
   baseState = derive(tama);
 
   // After waking the screen, hold sleep for 12s so users see the wake-up

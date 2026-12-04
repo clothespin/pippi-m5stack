@@ -25,5 +25,5 @@ typedef void (*StateFn)(uint32_t t);
 struct Species {
   const char* name;
   uint16_t bodyColor;
-  StateFn states[7];   // index by PersonaState (0=sleep .. 6=heart)
+  StateFn states[9];   // index by PersonaState (0=sleep .. 8=heart; 3/4 = busy_prefill/busy_decode)
 };

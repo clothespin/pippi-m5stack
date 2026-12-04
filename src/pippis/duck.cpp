@@ -206,6 +206,6 @@ static void doHeart(uint32_t t) {
 extern const Species DUCK_SPECIES = {
   "duck",
   0xFFE0,
-  { duck::doSleep, duck::doIdle, duck::doBusy, duck::doAttention,
+  { duck::doSleep, duck::doIdle, duck::doBusy, duck::doBusy, duck::doBusy, duck::doAttention,
     duck::doCelebrate, duck::doDizzy, duck::doHeart }
 };

@@ -213,4 +213,4 @@ static void doHeart(uint32_t t) {
 
 }  // namespace ghost
 
-extern const Species GHOST_SPECIES = { "ghost", 0xFFFF, { ghost::doSleep, ghost::doIdle, ghost::doBusy, ghost::doAttention, ghost::doCelebrate, ghost::doDizzy, ghost::doHeart } };
+extern const Species GHOST_SPECIES = { "ghost", 0xFFFF, { ghost::doSleep, ghost::doIdle, ghost::doBusy, ghost::doBusy, ghost::doBusy, ghost::doAttention, ghost::doCelebrate, ghost::doDizzy, ghost::doHeart } };

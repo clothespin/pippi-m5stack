@@ -208,6 +208,6 @@ static void doHeart(uint32_t t) {
 extern const Species CAT_SPECIES = {
   "cat",
   0xC2A6,
-  { cat::doSleep, cat::doIdle, cat::doBusy, cat::doAttention,
+  { cat::doSleep, cat::doIdle, cat::doBusy, cat::doBusy, cat::doBusy, cat::doAttention,
     cat::doCelebrate, cat::doDizzy, cat::doHeart }
 };

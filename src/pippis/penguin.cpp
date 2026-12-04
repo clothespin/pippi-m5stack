@@ -206,6 +206,6 @@ static void doHeart(uint32_t t) {
 extern const Species PENGUIN_SPECIES = {
   "penguin",
   0x041F,
-  { penguin::doSleep, penguin::doIdle, penguin::doBusy, penguin::doAttention,
+  { penguin::doSleep, penguin::doIdle, penguin::doBusy, penguin::doBusy, penguin::doBusy, penguin::doAttention,
     penguin::doCelebrate, penguin::doDizzy, penguin::doHeart }
 };

@@ -244,6 +244,6 @@ static void doHeart(uint32_t t) {
 extern const Species DRAGON_SPECIES = {
   "dragon",
   0xF800,
-  { dragon::doSleep, dragon::doIdle, dragon::doBusy, dragon::doAttention,
+  { dragon::doSleep, dragon::doIdle, dragon::doBusy, dragon::doBusy, dragon::doBusy, dragon::doAttention,
     dragon::doCelebrate, dragon::doDizzy, dragon::doHeart }
 };

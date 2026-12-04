@@ -228,6 +228,6 @@ static void doHeart(uint32_t t) {
 extern const Species BLOB_SPECIES = {
   "blob",
   0x07F0,
-  { blob::doSleep, blob::doIdle, blob::doBusy, blob::doAttention,
+  { blob::doSleep, blob::doIdle, blob::doBusy, blob::doBusy, blob::doBusy, blob::doAttention,
     blob::doCelebrate, blob::doDizzy, blob::doHeart }
 };

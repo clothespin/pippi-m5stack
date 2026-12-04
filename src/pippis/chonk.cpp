@@ -224,4 +224,4 @@ static void doHeart(uint32_t t) {
 
 }  // namespace chonk
 
-extern const Species CHONK_SPECIES = { "chonk", 0xFD20, { chonk::doSleep, chonk::doIdle, chonk::doBusy, chonk::doAttention, chonk::doCelebrate, chonk::doDizzy, chonk::doHeart } };
+extern const Species CHONK_SPECIES = { "chonk", 0xFD20, { chonk::doSleep, chonk::doIdle, chonk::doBusy, chonk::doBusy, chonk::doBusy, chonk::doAttention, chonk::doCelebrate, chonk::doDizzy, chonk::doHeart } };

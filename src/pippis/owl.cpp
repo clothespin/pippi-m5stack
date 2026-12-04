@@ -207,6 +207,6 @@ static void doHeart(uint32_t t) {
 extern const Species OWL_SPECIES = {
   "owl",
   0x8430,
-  { owl::doSleep, owl::doIdle, owl::doBusy, owl::doAttention,
+  { owl::doSleep, owl::doIdle, owl::doBusy, owl::doBusy, owl::doBusy, owl::doAttention,
     owl::doCelebrate, owl::doDizzy, owl::doHeart }
 };

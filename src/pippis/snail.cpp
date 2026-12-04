@@ -208,4 +208,4 @@ static void doHeart(uint32_t t) {
 
 }  // namespace snail
 
-extern const Species SNAIL_SPECIES = { "snail", 0xD8FE, { snail::doSleep, snail::doIdle, snail::doBusy, snail::doAttention, snail::doCelebrate, snail::doDizzy, snail::doHeart } };
+extern const Species SNAIL_SPECIES = { "snail", 0xD8FE, { snail::doSleep, snail::doIdle, snail::doBusy, snail::doBusy, snail::doBusy, snail::doAttention, snail::doCelebrate, snail::doDizzy, snail::doHeart } };

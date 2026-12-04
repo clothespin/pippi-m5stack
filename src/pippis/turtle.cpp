@@ -203,4 +203,4 @@ static void doHeart(uint32_t t) {
 
 }  // namespace turtle
 
-extern const Species TURTLE_SPECIES = { "turtle", 0x07E0, { turtle::doSleep, turtle::doIdle, turtle::doBusy, turtle::doAttention, turtle::doCelebrate, turtle::doDizzy, turtle::doHeart } };
+extern const Species TURTLE_SPECIES = { "turtle", 0x07E0, { turtle::doSleep, turtle::doIdle, turtle::doBusy, turtle::doBusy, turtle::doBusy, turtle::doAttention, turtle::doCelebrate, turtle::doDizzy, turtle::doHeart } };

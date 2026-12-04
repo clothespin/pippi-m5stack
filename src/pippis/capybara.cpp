@@ -205,6 +205,6 @@ static void doHeart(uint32_t t) {
 extern const Species CAPYBARA_SPECIES = {
   "capybara",
   0xC2A6,
-  { capybara::doSleep, capybara::doIdle, capybara::doBusy, capybara::doAttention,
+  { capybara::doSleep, capybara::doIdle, capybara::doBusy, capybara::doBusy, capybara::doBusy, capybara::doAttention,
     capybara::doCelebrate, capybara::doDizzy, capybara::doHeart }
 };

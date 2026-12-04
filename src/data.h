@@ -9,6 +9,13 @@
 // the LED has two periods to choose between and nothing else to ask.
 enum : uint8_t { PHASE_NONE = 0, PHASE_PREFILL, PHASE_DECODE };
 
+// A tool call that just finished, as one consumable edge. `phase` says what the
+// model is doing; this says what the last call did to the session, which is not
+// a state the pet can sit in -- a call is an event. Absent means no event, the
+// same rule `phase` follows, so an older bridge simply never fires it and the
+// pet keeps celebrating only on `completed`.
+enum : uint8_t { EVENT_NONE = 0, EVENT_TOOL_OK, EVENT_TOOL_FAIL };
+
 struct TamaState {
   uint8_t  sessionsTotal;
   uint8_t  sessionsRunning;
@@ -32,6 +39,9 @@ struct TamaState {
   // status LED's two breathing rates. PHASE_NONE for an older bridge, which is
   // why the LED falls back to the slow cycle rather than going dark.
   uint8_t  phase;
+  // The tool-call edge above: consumed by the pet's one-shot trigger, cleared
+  // on read, so one snapshot's success does not celebrate for a minute.
+  uint8_t  event;
 
   // ---------------------------------------------------------------------
   // What the account has left, one row per counter the provider reports.
@@ -292,6 +302,11 @@ static void _applyJson(const char* line, TamaState* out) {
   const char* ph = doc["phase"];
   out->phase = !ph ? PHASE_NONE : strcmp(ph, "decode")  == 0 ? PHASE_DECODE
                        : strcmp(ph, "prefill") == 0 ? PHASE_PREFILL : PHASE_NONE;
+  // Same "happening now" rule as phase two lines up: absent clears, so a bridge
+  // that has no new call to report cannot re-fire the animation on its keepalive.
+  const char* ev = doc["event"];
+  out->event = !ev ? EVENT_NONE : strcmp(ev, "tool_ok") == 0 ? EVENT_TOOL_OK
+                       : strcmp(ev, "tool_fail") == 0 ? EVENT_TOOL_FAIL : EVENT_NONE;
   // Absent means no provider, which is the rule `phase` and `prompt` above both
   // state: the field is cleared, not held. A mark kept on after the session moved to
   // another provider -- or after the bridge that named it went away -- attributes a
@@ -516,6 +531,7 @@ inline void dataPoll(TamaState* out) {
     // ...but a phase does freeze badly here: with no bridge the model is not
     // reading or writing, so the light must not go on breathing it.
     out->phase      = PHASE_NONE;
+    out->event      = EVENT_NONE;   // no bridge: no call just finished
     // The transcript and a pending question freeze worse than a gauge does, because
     // they are the two things that look like a conversation. Measured on a desk: the
     // machine running the bridge was powered off, and the pippi went on showing

@@ -205,6 +205,6 @@ static void doHeart(uint32_t t) {
 extern const Species CACTUS_SPECIES = {
   "cactus",
   0x07E0,
-  { cactus::doSleep, cactus::doIdle, cactus::doBusy, cactus::doAttention,
+  { cactus::doSleep, cactus::doIdle, cactus::doBusy, cactus::doBusy, cactus::doBusy, cactus::doAttention,
     cactus::doCelebrate, cactus::doDizzy, cactus::doHeart }
 };

@@ -202,4 +202,4 @@ static void doHeart(uint32_t t) {
 
 }  // namespace rabbit
 
-extern const Species RABBIT_SPECIES = { "rabbit", 0xFFFF, { rabbit::doSleep, rabbit::doIdle, rabbit::doBusy, rabbit::doAttention, rabbit::doCelebrate, rabbit::doDizzy, rabbit::doHeart } };
+extern const Species RABBIT_SPECIES = { "rabbit", 0xFFFF, { rabbit::doSleep, rabbit::doIdle, rabbit::doBusy, rabbit::doBusy, rabbit::doBusy, rabbit::doAttention, rabbit::doCelebrate, rabbit::doDizzy, rabbit::doHeart } };

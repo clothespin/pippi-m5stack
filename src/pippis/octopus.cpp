@@ -224,6 +224,6 @@ static void doHeart(uint32_t t) {
 extern const Species OCTOPUS_SPECIES = {
   "octopus",
   0xA01F,
-  { octopus::doSleep, octopus::doIdle, octopus::doBusy, octopus::doAttention,
+  { octopus::doSleep, octopus::doIdle, octopus::doBusy, octopus::doBusy, octopus::doBusy, octopus::doAttention,
     octopus::doCelebrate, octopus::doDizzy, octopus::doHeart }
 };

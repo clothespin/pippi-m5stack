@@ -221,6 +221,6 @@ static void doHeart(uint32_t t) {
 extern const Species ROBOT_SPECIES = {
   "robot",
   0xC618,
-  { robot::doSleep, robot::doIdle, robot::doBusy, robot::doAttention,
+  { robot::doSleep, robot::doIdle, robot::doBusy, robot::doBusy, robot::doBusy, robot::doAttention,
     robot::doCelebrate, robot::doDizzy, robot::doHeart }
 };

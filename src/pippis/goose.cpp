@@ -211,4 +211,4 @@ static void doHeart(uint32_t t) {
 
 }  // namespace goose
 
-extern const Species GOOSE_SPECIES = { "goose", 0xFFFF, { goose::doSleep, goose::doIdle, goose::doBusy, goose::doAttention, goose::doCelebrate, goose::doDizzy, goose::doHeart } };
+extern const Species GOOSE_SPECIES = { "goose", 0xFFFF, { goose::doSleep, goose::doIdle, goose::doBusy, goose::doBusy, goose::doBusy, goose::doAttention, goose::doCelebrate, goose::doDizzy, goose::doHeart } };

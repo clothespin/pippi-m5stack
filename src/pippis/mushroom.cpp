@@ -202,4 +202,4 @@ static void doHeart(uint32_t t) {
 
 }  // namespace mushroom
 
-extern const Species MUSHROOM_SPECIES = { "mushroom", 0xF810, { mushroom::doSleep, mushroom::doIdle, mushroom::doBusy, mushroom::doAttention, mushroom::doCelebrate, mushroom::doDizzy, mushroom::doHeart } };
+extern const Species MUSHROOM_SPECIES = { "mushroom", 0xF810, { mushroom::doSleep, mushroom::doIdle, mushroom::doBusy, mushroom::doBusy, mushroom::doBusy, mushroom::doAttention, mushroom::doCelebrate, mushroom::doDizzy, mushroom::doHeart } };

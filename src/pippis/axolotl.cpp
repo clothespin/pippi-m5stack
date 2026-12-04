@@ -231,6 +231,6 @@ static void doHeart(uint32_t t) {
 extern const Species AXOLOTL_SPECIES = {
   "axolotl",
   0xFB1E,
-  { axolotl::doSleep, axolotl::doIdle, axolotl::doBusy, axolotl::doAttention,
+  { axolotl::doSleep, axolotl::doIdle, axolotl::doBusy, axolotl::doBusy, axolotl::doBusy, axolotl::doAttention,
     axolotl::doCelebrate, axolotl::doDizzy, axolotl::doHeart }
 };

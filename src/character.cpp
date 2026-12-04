@@ -9,9 +9,20 @@
 extern M5Canvas spr;
 
 static const char* STATE_NAMES[] = {
-  "sleep", "idle", "busy", "attention", "celebrate", "dizzy", "heart"
+  "sleep", "idle", "busy", "busy_prefill", "busy_decode",
+  "attention", "celebrate", "dizzy", "heart"
 };
-static const uint8_t N_STATES = 7;
+static const uint8_t N_STATES = 9;
+
+// A pack older than the two-phase faces has no busy_prefill/busy_decode key, and
+// an absent key must not mean an empty animation: the pet wears plain `busy`
+// instead, exactly as an older bridge sending no phase still gets the LED's slow
+// cycle. 2 is P_BUSY -- the index into this file's own STATE_NAMES, since
+// PersonaState lives in main.cpp and cannot be named here. 0xFF is "no alias":
+// every other state is required by the schema.
+static const uint8_t STATE_FALLBACK[] = {
+  0xFF, 0xFF, 0xFF, 2, 2, 0xFF, 0xFF, 0xFF, 0xFF
+};
 
 // Text mode: manifest has "mode":"text", states contain {frames:[...],delay:N}.
 // Frames are short strings rendered at text size 2, centered. No GIF pipeline.
@@ -242,6 +253,7 @@ bool characterInit(const char* name) {
       ts.nFrames = 0;
       ts.delayMs = 200;
       JsonObject st = states[STATE_NAMES[i]];
+      if (st.isNull() && STATE_FALLBACK[i] != 0xFF) st = states[STATE_NAMES[STATE_FALLBACK[i]]];
       if (st.isNull()) continue;
       ts.delayMs = st["delay"] | 200;
       JsonArray fr = st["frames"];
@@ -264,6 +276,7 @@ bool characterInit(const char* name) {
     stateCount[i] = 0;
     stateRot[i]   = 0;
     JsonVariant v = states[STATE_NAMES[i]];
+    if (v.isNull() && STATE_FALLBACK[i] != 0xFF) v = states[STATE_NAMES[STATE_FALLBACK[i]]];
     if (v.is<JsonArray>()) {
       for (JsonVariant e : v.as<JsonArray>()) {
         if (gifTotal >= MAX_GIFS) break;
